@@ -267,6 +267,123 @@ export function filterAndRankLeaderboard(
   return calculateTieBreakerRank(tierFiltered);
 }
 
+export type RankScope = 'india' | 'state' | 'district';
+
+export interface ScopedLeaderboardEntry extends Attempt {
+  scopedRank: number;
+  allIndiaRank: number;
+}
+
+export interface ScopedLeaderboardOptions {
+  scope: RankScope;
+  selectedState?: string;
+  selectedDistrict?: string;
+  selectedTier?: SkillTier | 'all';
+  timeframe?: LeaderboardTimeframe;
+  searchQuery?: string;
+  userStudentId?: string;
+}
+
+export interface ScopedLeaderboardResult {
+  ranked: ScopedLeaderboardEntry[];
+  top3: ScopedLeaderboardEntry[];
+  userEntry?: ScopedLeaderboardEntry;
+  totalInScope: number;
+}
+
+/**
+ * Normalizes district/city names so official census/RTO names like "Vijayawada (NTR)" or "Kadapa (YSR)"
+ * match cohort city labels like "Vijayawada" or "Kadapa".
+ */
+export function normalizeLocationLabel(value?: string | null): string {
+  if (!value) return '';
+  return value
+    .replace(/\s*\([^)]*\)\s*/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+export function doesStateMatch(candidateState?: string, selectedState?: string): boolean {
+  if (!selectedState || selectedState === 'all') return true;
+  if (!candidateState) return false;
+  return normalizeLocationLabel(candidateState) === normalizeLocationLabel(selectedState);
+}
+
+export function doesDistrictMatch(candidateDistrict?: string, selectedDistrict?: string): boolean {
+  if (!selectedDistrict || selectedDistrict === 'all') return true;
+  if (!candidateDistrict) return false;
+  if (candidateDistrict.trim().toLowerCase() === selectedDistrict.trim().toLowerCase()) {
+    return true;
+  }
+  const normCandidate = normalizeLocationLabel(candidateDistrict);
+  const normSelected = normalizeLocationLabel(selectedDistrict);
+  return normCandidate.length > 0 && normCandidate === normSelected;
+}
+
+/**
+ * Computes India-wide, State-wide, or District-wide student rankings while preserving
+ * each candidate's All-India rank and excluding search filters from distorting true regional ranks.
+ */
+export function filterLeaderboardByScope(
+  attempts: Attempt[],
+  options: ScopedLeaderboardOptions
+): ScopedLeaderboardResult {
+  const {
+    scope,
+    selectedState = 'all',
+    selectedDistrict = 'all',
+    selectedTier = 'all',
+    timeframe = 'today',
+    searchQuery = '',
+    userStudentId,
+  } = options;
+
+  const allIndiaRanked = filterAndRankLeaderboard(attempts, timeframe, selectedTier);
+
+  const geoFiltered = allIndiaRanked.filter((att) => {
+    if (scope === 'india') return true;
+    if (scope === 'state') {
+      return doesStateMatch(att.studentState, selectedState);
+    }
+    // District-wide scope: match state (when selected) AND district/city
+    const stateOk = selectedState === 'all' ? true : doesStateMatch(att.studentState, selectedState);
+    const districtOk = doesDistrictMatch(att.studentCity, selectedDistrict);
+    return stateOk && districtOk;
+  });
+
+  const geoRanked: ScopedLeaderboardEntry[] = geoFiltered.map((att, idx) => ({
+    ...att,
+    scopedRank: idx + 1,
+    allIndiaRank: att.rank ?? idx + 1,
+  }));
+
+  const top3 = geoRanked.slice(0, 3);
+  const userEntry = userStudentId
+    ? geoRanked.find((entry) => entry.studentId === userStudentId)
+    : undefined;
+
+  const q = searchQuery.trim().toLowerCase();
+  const ranked =
+    q === ''
+      ? geoRanked
+      : geoRanked.filter(
+          (entry) =>
+            entry.studentName.toLowerCase().includes(q) ||
+            entry.studentId.toLowerCase().includes(q) ||
+            (entry.studentCity && entry.studentCity.toLowerCase().includes(q)) ||
+            entry.studentState.toLowerCase().includes(q)
+        );
+
+  return {
+    ranked,
+    top3,
+    userEntry,
+    totalInScope: geoRanked.length,
+  };
+}
+
+
 /**
  * Builds a clean 30-day rolling series charting user accuracy (%) and speed (sec/Q)
  * directly from actual logged test attempts & rolling history.

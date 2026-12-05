@@ -1015,7 +1015,7 @@ const TOPIC_DECK_SEEDS: TopicDeckSeed[] = [
       cheatCodes: [
         {
           title: '12 Schedules Mnemonic ("TEARS OF OLD PM")',
-          shortcut: 'T(Territories) E(Emoluments) A(Affirmations) R(Rajya Sabha) S(Scheduled Areas) · O(Other Tribal) F(Federal Lists) · O(Official Lang) L(Land Reforms) D(Defection) · P(Panchayat) M(Municipal)',
+          shortcut: '$\\text{TEARS OF OLD PM} \\implies \\text{Sched. } 1\\text{–}12:\\; T, E, A, R, S, O, F, O, L, D, P, M$',
           explanation: 'Recalls all 12 Schedules in exact numerical order (1 to 12) in under 4 seconds.',
         },
         {
@@ -1166,7 +1166,7 @@ const TOPIC_DECK_SEEDS: TopicDeckSeed[] = [
       cheatCodes: [
         {
           title: 'Atmosphere Layers Bottom-Up ("Trust Me In The Exam")',
-          shortcut: 'Troposphere (Weather) -> Stratosphere (Ozone/Jets) -> Mesosphere (Meteors burn) -> Thermosphere/Ionosphere (Radio waves) -> Exosphere',
+          shortcut: '$\\text{Troposphere} \\xrightarrow{+\\text{Ozone}} \\text{Stratosphere} \\to \\text{Mesosphere} \\to \\text{Thermosphere} \\to \\text{Exosphere}$',
           explanation: 'Answers 95% of atmosphere MCQs in 3 seconds.',
         },
         {
@@ -2202,12 +2202,12 @@ function createGenericSubjectDeck(topicTitle: string, subject: SubjectTag, examC
       cheatCodes: [
         {
           title: 'Unit Digit & Digital Root Elimination',
-          shortcut: '$\\text{Check last digit first} \\to \\text{then check divisibility by } 3, 9, \\text{ or } 11$',
+          shortcut: '$n \\bmod 10 \\;(\\text{Unit Digit}) \\implies S(n) \\bmod 9 \\quad \\text{or} \\quad |\\Sigma_{\\text{odd}} - \\Sigma_{\\text{even}}| \\equiv 0 \\pmod{11}$',
           explanation: 'In MCQ speed tests, 2 to 3 options usually fail unit-digit or divisibility checks before full calculation.',
         },
         {
           title: 'Option Back-Substitution',
-          shortcut: '$\\text{Test the middle option (B or C) directly into the problem condition}$',
+          shortcut: '$x_0 \\in \\{\\text{Opt B}, \\text{Opt C}\\} \\implies \\text{LHS}(x_0) \\stackrel{?}{=} \\text{RHS}$',
           explanation: 'Avoids quadratic or multi-variable setup on word problems.',
         },
       ],
@@ -2242,7 +2242,7 @@ function createGenericSubjectDeck(topicTitle: string, subject: SubjectTag, examC
       cheatCodes: [
         {
           title: 'Partial Character / Gender Filtering',
-          shortcut: '$\\text{Check ONLY differing character indices or target gender across options}$',
+          shortcut: '$\\Delta_k = \\{i \\mid A_i \\neq B_i\\} \\implies \\text{Decode } i \\in \\Delta_k \\text{ only}$',
           explanation: 'Stops wasted full-word decoding when Option A–D diverge on a single slot.',
         },
         {
@@ -2275,14 +2275,14 @@ function createGenericSubjectDeck(topicTitle: string, subject: SubjectTag, examC
       formulas: [
         {
           name: 'Subject Headword & Auxiliary Lock',
-          formula: '$\\text{Strip prepositional phrases ("of / along with") before matching singular/plural verb}$',
+          formula: '$S_{\\text{head}} \\notin \\text{Prep. Phrase} \\implies V_{\\text{number}} = \\text{Num}(S_{\\text{head}})$',
           explanation: 'Keeps subject-verb agreement 100% accurate on multi-clause sentences.',
         },
       ],
       cheatCodes: [
         {
           title: 'Helping-Verb & Polarity Scan',
-          shortcut: '$\\text{Match auxiliary verb in Voice/Narration; match +/- tone polarity in Vocab}$',
+          shortcut: '$\\text{Aux}(V_{\\text{active}}) \\equiv \\text{Aux}(V_{\\text{passive}}); \\qquad \\text{Polarity}(+) \\leftrightarrow (-)$',
           explanation: 'Resolves most verbal questions in 4 seconds without re-reading every word.',
         },
       ],

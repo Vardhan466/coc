@@ -4,6 +4,8 @@ import {
   calculateSkillTier,
   evaluateDailyStreakWithFreeze,
   filterAndRankLeaderboard,
+  filterLeaderboardByScope,
+  normalizeLocationLabel,
   build30DayRollingSeries,
   applyReferralReward,
   build7DayStreakCalendar,
@@ -157,7 +159,7 @@ test('generateSmartTriggers emits rank-drop #3 -> #4 alert, streak protection, a
   assert.ok(rankTrigger);
   assert.match(rankTrigger!.title, /4th place/i);
 
-  assert.ok(triggers.some((t) => t.type === 'streak_risk'));
+  assert.ok(!triggers.some((t) => t.type === ('streak_risk' as string)));
   assert.ok(triggers.some((t) => t.type === 'mistake_leak'));
   assert.ok(triggers.some((t) => t.type === 'referral_unlock'));
 });
@@ -272,3 +274,61 @@ test('build7DayStreakCalendar renders empty baseline cleanly, tracks completed/f
   const claimedTwice = claimStreakMilestoneReward(claimed, 3);
   assert.equal(claimedTwice.xpPoints, 50);
 });
+
+test('filterLeaderboardByScope ranks candidates India-wide, State-wide, and District-wide with parenthetical normalization', () => {
+  assert.equal(normalizeLocationLabel('Vijayawada (NTR)'), 'vijayawada');
+  assert.equal(normalizeLocationLabel('  Guntur  '), 'guntur');
+
+  const attempts = INITIAL_SAMPLE_ATTEMPTS as Attempt[];
+
+  // 1. India-wide preserves full cohort and ranks 1..N
+  const india = filterLeaderboardByScope(attempts, {
+    scope: 'india',
+    userStudentId: 'COC-2026-000615',
+  });
+  assert.equal(india.totalInScope, attempts.length);
+  assert.equal(india.top3.length, 3);
+  assert.equal(india.top3[0].scopedRank, 1);
+  assert.ok(india.userEntry);
+  assert.equal(india.userEntry?.scopedRank, india.userEntry?.allIndiaRank);
+
+  // 2. State-wide filters exclusively to Andhra Pradesh and recalculates local ranks 1..3
+  const state = filterLeaderboardByScope(attempts, {
+    scope: 'state',
+    selectedState: 'Andhra Pradesh',
+    userStudentId: 'COC-2026-000615',
+  });
+  assert.equal(state.totalInScope, 3);
+  assert.ok(state.ranked.every((r) => r.studentState === 'Andhra Pradesh'));
+  assert.deepEqual(
+    state.ranked.map((r) => r.scopedRank),
+    [1, 2, 3]
+  );
+  assert.equal(state.top3.length, 3);
+  assert.ok(state.userEntry);
+  assert.ok((state.userEntry?.allIndiaRank ?? 0) >= (state.userEntry?.scopedRank ?? 0));
+
+  // 3. District-wide matches "Vijayawada (NTR)" against cohort city "Vijayawada"
+  const district = filterLeaderboardByScope(attempts, {
+    scope: 'district',
+    selectedState: 'Andhra Pradesh',
+    selectedDistrict: 'Vijayawada (NTR)',
+    userStudentId: 'COC-2026-000615',
+  });
+  assert.equal(district.totalInScope, 1);
+  assert.equal(district.ranked[0].studentCity, 'Vijayawada');
+  assert.equal(district.ranked[0].scopedRank, 1);
+  assert.equal(district.userEntry, undefined);
+
+  // 4. Search preserves true State rank instead of renumbering search matches from #1
+  const searchedInState = filterLeaderboardByScope(attempts, {
+    scope: 'state',
+    selectedState: 'Andhra Pradesh',
+    searchQuery: 'Arjun',
+    userStudentId: 'COC-2026-000615',
+  });
+  assert.equal(searchedInState.totalInScope, 3);
+  assert.equal(searchedInState.ranked.length, 1);
+  assert.equal(searchedInState.ranked[0].scopedRank, state.userEntry?.scopedRank);
+});
+

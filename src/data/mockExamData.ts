@@ -7,8 +7,9 @@ import type {
   TestPaper,
   UserProfile,
 } from '../types/index.ts';
+import { balanceQuestionSetOptions } from '../utils/questionOptions.ts';
 
-export const RAW_40_QUESTIONS: Question[] = [
+export const RAW_40_QUESTIONS: Question[] = balanceQuestionSetOptions([
   // --- General Awareness (Q1 - Q10) ---
   {
     id: 'q1',
@@ -478,14 +479,14 @@ export const RAW_40_QUESTIONS: Question[] = [
     correctIndex: 0,
     explanation: '"Key to" is the correct fixed prepositional collocation.',
   },
-];
+], 'raw_40_v2');
 
-export const SAMPLE_30_QUESTIONS: Question[] = [
+export const SAMPLE_30_QUESTIONS: Question[] = balanceQuestionSetOptions([
   ...RAW_40_QUESTIONS.slice(0, 8),
   ...RAW_40_QUESTIONS.slice(10, 18),
   ...RAW_40_QUESTIONS.slice(20, 27),
   ...RAW_40_QUESTIONS.slice(30, 37),
-].map((q, idx) => ({
+], 'sample_30_v2').map((q, idx) => ({
   ...q,
   qIndex: idx,
 }));
@@ -734,7 +735,7 @@ export const INITIAL_SAMPLE_ATTEMPTS = [
     id: 'att_top6',
     testId: 'test_2026_10_24',
     studentId: 'COC-2026-000615',
-    studentName: 'Karthikeya Reddy',
+    studentName: 'Arjun Reddy',
     studentState: 'Andhra Pradesh',
     studentCity: 'Guntur',
     batch: 'Morning Prelims Alpha',

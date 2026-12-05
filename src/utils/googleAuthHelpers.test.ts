@@ -35,10 +35,9 @@ test('extractGoogleEmail falls back cleanly to providerData email', () => {
   assert.equal(extractGoogleEmail({ email: null, providerEmails: [] }), '');
 });
 
-test('resolveFirebaseRoleFromEmail grants superAdmin only when verified email matches', () => {
-  assert.equal(resolveFirebaseRoleFromEmail('ssuspect542@gmail.com', true), 'superAdmin');
-  assert.equal(resolveFirebaseRoleFromEmail('SSUSPECT542@GMAIL.COM', true), 'superAdmin');
-  assert.equal(resolveFirebaseRoleFromEmail('ssuspect542@gmail.com', false), 'student');
+test('resolveFirebaseRoleFromEmail preserves valid existing role and defaults to student', () => {
+  assert.equal(resolveFirebaseRoleFromEmail('admin@coc.in', true, 'superAdmin'), 'superAdmin');
+  assert.equal(resolveFirebaseRoleFromEmail('admin@coc.in', false), 'student');
   assert.equal(resolveFirebaseRoleFromEmail('candidate@gmail.com', true), 'student');
   assert.equal(resolveFirebaseRoleFromEmail('candidate@gmail.com', true, 'contentAdmin'), 'contentAdmin');
 });
@@ -158,10 +157,44 @@ test('formatGoogleAuthError differentiates iframe popup-blocked, top-level popup
 
   const closedErr = formatGoogleAuthError({ code: 'auth/popup-closed-by-user' });
   assert.match(closedErr.message, /closed before completing/i);
+
+  const envErrIframe = formatGoogleAuthError(
+    { code: 'auth/operation-not-supported-in-this-environment' },
+    { isEmbeddedIframe: true, hostname: 'ais-dev.run.app' }
+  );
+  assert.equal(envErrIframe.shouldSuggestNewTab, true);
+  assert.equal(envErrIframe.canRetryRedirect, false);
+
+  const throttleErr = formatGoogleAuthError({ code: 'auth/too-many-requests' });
+  assert.match(throttleErr.message, /too many/i);
+
+  const disabledErr = formatGoogleAuthError({ code: 'auth/user-disabled' });
+  assert.match(disabledErr.message, /disabled/i);
+
+  const netErrTop = formatGoogleAuthError(
+    { code: 'auth/network-request-failed' },
+    { isEmbeddedIframe: false, hostname: 'ais-dev.run.app', isOffline: false }
+  );
+  assert.equal(netErrTop.canRetryRedirect, true);
+  assert.equal(netErrTop.shouldSuggestNewTab, false);
+
+  const netErrIframe = formatGoogleAuthError(
+    { code: 'auth/network-request-failed' },
+    { isEmbeddedIframe: true, hostname: 'ais-dev.run.app', isOffline: false }
+  );
+  assert.equal(netErrIframe.canRetryRedirect, true);
+  assert.equal(netErrIframe.shouldSuggestNewTab, true);
+
+  const netErrOffline = formatGoogleAuthError(
+    { code: 'auth/network-request-failed' },
+    { isEmbeddedIframe: false, hostname: 'ais-dev.run.app', isOffline: true }
+  );
+  assert.equal(netErrOffline.canRetryRedirect, false);
+  assert.match(netErrOffline.message, /offline/i);
 });
 
 test('isBuiltInLocalAccountUid and sanitizeStudentIdForRules handle IDs safely', () => {
-  assert.equal(isBuiltInLocalAccountUid('demo_user_001'), true);
+  assert.equal(isBuiltInLocalAccountUid('legacy_guest_001'), false);
   assert.equal(isBuiltInLocalAccountUid('user_super_admin_01'), true);
   assert.equal(isBuiltInLocalAccountUid('abcFirebaseUid987'), false);
   assert.equal(sanitizeStudentIdForRules('COC 2026!@#', 'uid1'), 'COC_2026___');

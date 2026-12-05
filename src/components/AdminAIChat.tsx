@@ -220,7 +220,7 @@ export const AdminAIChat: React.FC<AdminAIChatProps> = ({
               '• Generate <N> questions on <Topic>',
               '• Rule: <standing AI rule> / Show rules',
             ].join('\n')
-          : 'You are currently in local Demo Admin preview mode. Sign in with your verified Google Admin account (ssuspect542@gmail.com) to execute live AI commands, schedule tests on the server, or update standing AI rules.',
+          : 'You are currently in local Demo Admin preview mode. Sign in with your verified Google Admin account to execute live commands, schedule tests on the server, or update standing rules.',
         timestamp: nowTime,
       };
       setMessages((prev) => [...prev, userMsg, guardMsg]);
@@ -288,55 +288,55 @@ export const AdminAIChat: React.FC<AdminAIChatProps> = ({
   return (
     <div className="space-y-4">
       {!isFirebaseAdmin && (
-        <div className="bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 rounded-xl p-3.5 flex items-start gap-3 text-xs text-amber-950 dark:text-amber-200">
+        <div className="coc-grad-yellow coc-clay-card rounded-[22px] p-4 flex items-start gap-3 text-xs text-[#17324D] dark:text-amber-200">
           <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
           <div>
-            <div className="font-bold">Live AI Command Execution Requires Verified Google Admin Auth</div>
-            <p className="mt-0.5 text-amber-800 dark:text-amber-300 leading-relaxed">
-              You are previewing in local Demo Admin mode. Sign in with your verified Google Admin account (ssuspect542@gmail.com) to send live commands, generate AI MCQs, reschedule tests, and enforce standing AI rules.
+            <div className="font-extrabold">Live AI Command Execution Requires Verified Google Admin Auth</div>
+            <p className="mt-0.5 text-[#253448]/85 dark:text-amber-300 leading-relaxed">
+              You are previewing in local Demo Admin mode. Sign in with your verified Google Admin account to send live commands, generate syllabus MCQs, reschedule tests, and enforce standing rules.
             </p>
           </div>
         </div>
       )}
 
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-xs overflow-hidden flex flex-col h-[calc(100vh-240px)] min-h-[480px] max-h-[680px] transition-colors">
+      <div className="coc-app-shell coc-clay-card rounded-[24px] sm:rounded-[26px] overflow-hidden flex flex-col h-[calc(100dvh-220px)] min-h-[380px] max-h-[680px] transition-colors">
         {/* Top Header */}
-        <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shadow-xs">
+        <div className="px-3.5 sm:px-5 py-3 sm:py-3.5 border-b border-white/60 dark:border-slate-800 coc-grad-hero flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#17324D] to-[#3978B9] text-white flex items-center justify-center shadow-xs shrink-0">
               <Bot className="w-4 h-4" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <h2 className="text-sm font-extrabold text-[#17324D] dark:text-white">
                   Admin AI Command Controller
                 </h2>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300 bg-emerald-100/70 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-800 px-2 py-0.5 rounded">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300 coc-grad-mint coc-clay-tile px-2 py-0.5 rounded-lg shrink-0">
                   Authoritative AI
                 </span>
               </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              <p className="text-[11px] text-[#758398] dark:text-slate-300">
                 Natural language command execution, rule enforcement &amp; operational orchestration
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={handleClearHistory}
               title="Reset conversation"
-              className="p-1.5 text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-md transition-colors text-xs font-medium flex items-center gap-1 cursor-pointer"
+              className="px-2.5 py-1.5 coc-clay-tile text-[#17324D] dark:text-slate-200 hover:scale-[1.03] rounded-xl transition-all text-xs font-semibold flex items-center gap-1 cursor-pointer"
             >
-              <RefreshCw className="w-3.5 h-3.5" />
+              <RefreshCw className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden sm:inline">Reset</span>
             </button>
           </div>
         </div>
 
         {/* Suggested Command Chips */}
-        <div className="px-4 py-2.5 bg-slate-100/70 dark:bg-slate-800/40 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-1.5 sm:gap-2">
-          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 shrink-0 flex items-center gap-1">
+        <div className="px-3 sm:px-4 py-2.5 bg-white/45 dark:bg-slate-800/40 border-b border-white/60 dark:border-slate-800 flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <span className="text-[11px] font-bold text-[#758398] dark:text-slate-400 shrink-0 flex items-center gap-1">
             <Lightbulb className="w-3.5 h-3.5 text-amber-500" />
             Quick Orders:
           </span>
@@ -348,9 +348,9 @@ export const AdminAIChat: React.FC<AdminAIChatProps> = ({
                 type="button"
                 disabled={isSending}
                 onClick={() => handleSendMessage(item.cmd)}
-                className="text-[11px] font-medium bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 px-2.5 py-1 rounded-lg shrink-0 transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                className="text-[11px] font-semibold coc-clay-tile hover:scale-[1.02] text-[#253448] dark:text-slate-200 px-2.5 py-1 rounded-xl max-w-full whitespace-normal text-left transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
-                <Icon className="w-3 h-3 text-slate-500 dark:text-slate-400" />
+                <Icon className="w-3 h-3 text-[#3978B9] dark:text-sky-400 shrink-0" />
                 <span>{item.label}</span>
               </button>
             );
@@ -370,10 +370,10 @@ export const AdminAIChat: React.FC<AdminAIChatProps> = ({
                 className={`flex gap-3 max-w-3xl ${isUser ? 'ml-auto flex-row-reverse' : 'mr-auto'}`}
               >
                 <div
-                  className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
+                  className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
                     isUser
-                      ? 'bg-slate-900 text-white dark:bg-slate-700'
-                      : 'bg-emerald-600 text-white'
+                      ? 'bg-[#17324D] dark:bg-[#3978B9] text-white'
+                      : 'coc-grad-mint text-emerald-700 dark:text-emerald-200 coc-clay-tile'
                   }`}
                 >
                   {isUser ? <User className="w-3.5 h-3.5" /> : <Bot className="w-3.5 h-3.5" />}
@@ -392,10 +392,10 @@ export const AdminAIChat: React.FC<AdminAIChatProps> = ({
                   </div>
 
                   <div
-                    className={`p-3.5 rounded-xl break-words ${
+                    className={`p-3.5 rounded-2xl break-words ${
                       isUser
-                        ? 'bg-slate-900 text-white dark:bg-slate-800 dark:text-slate-100 rounded-tr-xs'
-                        : 'bg-slate-100 dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-tl-xs'
+                        ? 'bg-[#17324D] dark:bg-[#3978B9] text-white rounded-tr-xs shadow-sm'
+                        : 'coc-clay-tile text-[#253448] dark:text-slate-100 rounded-tl-xs'
                     }`}
                   >
                     {renderFormattedMessage(msg.content)}
@@ -403,7 +403,7 @@ export const AdminAIChat: React.FC<AdminAIChatProps> = ({
 
                   {/* Render Triggered Action Card if present */}
                   {msg.action && (
-                    <div className="mt-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-3.5 shadow-2xs space-y-2.5">
+                    <div className="mt-2 coc-grad-blue coc-clay-card rounded-2xl p-3.5 space-y-2.5">
                       <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
                         <div className="flex items-center gap-1.5 font-bold text-xs text-slate-900 dark:text-white">
                           <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
@@ -436,9 +436,9 @@ export const AdminAIChat: React.FC<AdminAIChatProps> = ({
                             <button
                               type="button"
                               onClick={() => onPreviewExam(msg.action!.scheduledTest!)}
-                              className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-[11px] shrink-0 inline-flex items-center gap-1 cursor-pointer transition-colors"
+                              className="w-full sm:w-auto justify-center px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-[11px] shrink-0 inline-flex items-center gap-1 cursor-pointer transition-colors"
                             >
-                              <Eye className="w-3.5 h-3.5" />
+                              <Eye className="w-3.5 h-3.5 shrink-0" />
                               <span>Preview Paper</span>
                             </button>
                           )}
@@ -476,13 +476,13 @@ export const AdminAIChat: React.FC<AdminAIChatProps> = ({
         </div>
 
         {/* Input Box Area */}
-        <div className="p-3.5 sm:p-4 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+        <div className="p-3 sm:p-4 border-t border-white/60 dark:border-slate-800 bg-white/60 dark:bg-slate-900/70">
           <form
             onSubmit={(e) => {
               e.preventDefault();
               void handleSendMessage();
             }}
-            className="flex items-center gap-2"
+            className="flex items-center gap-2 min-w-0"
           >
             <input
               type="text"
@@ -491,25 +491,25 @@ export const AdminAIChat: React.FC<AdminAIChatProps> = ({
               onChange={(e) => setInput(e.target.value)}
               disabled={isSending}
               placeholder="Type command (e.g., 'Run daily test now', 'Edit today\\'s topic to ...', 'Commands')..."
-              className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-xs sm:text-sm focus:outline-hidden focus:ring-1 focus:ring-slate-900 dark:focus:ring-emerald-500 disabled:opacity-50"
+              className="flex-1 min-w-0 w-full px-3 sm:px-3.5 py-2.5 rounded-xl coc-clay-tile text-slate-900 dark:text-white text-xs sm:text-sm focus:outline-hidden focus:ring-2 focus:ring-[#3978B9] disabled:opacity-50"
             />
             <button
               type="submit"
               disabled={!input.trim() || isSending}
-              className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+              className="px-3.5 sm:px-4 py-2.5 rounded-xl bg-[#17324D] hover:bg-[#23486d] dark:bg-[#3978B9] dark:hover:bg-sky-500 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
             >
               {isSending ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
+                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
               ) : (
-                <Send className="w-4 h-4" />
+                <Send className="w-4 h-4 shrink-0" />
               )}
               <span className="hidden sm:inline">Execute</span>
             </button>
           </form>
-          <div className="flex items-center justify-between text-[11px] text-slate-400 mt-2 px-1">
+          <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-slate-400 mt-2 px-1">
             <span>Commands directly manipulate live database test schedules, question pools, and AI rules.</span>
-            <span className="font-semibold text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
-              <Shield className="w-3 h-3" />
+            <span className="font-semibold text-emerald-700 dark:text-emerald-400 flex items-center gap-1 shrink-0">
+              <Shield className="w-3 h-3 shrink-0" />
               {isFirebaseAdmin ? 'Verified Google Admin' : 'Demo Admin Preview'}
             </span>
           </div>

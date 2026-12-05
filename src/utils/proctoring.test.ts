@@ -2,18 +2,34 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   getProctoringBadgeMeta,
+  isCandidateEligibleForTestStart,
   mapCameraAccessError,
   stopMediaStreamTracks,
 } from './proctoring.ts';
 
-test('mapCameraAccessError classifies permission, hardware, and busy errors cleanly', () => {
+test('isCandidateEligibleForTestStart allows starting as soon as camera opens, with no bypass when off', () => {
+  const mockStream = { getTracks: () => [] } as unknown as MediaStream;
+
+  assert.equal(isCandidateEligibleForTestStart({ status: 'off', stream: null }), false);
+  assert.equal(isCandidateEligibleForTestStart({ status: 'requesting', stream: null }), false);
+  assert.equal(isCandidateEligibleForTestStart({ status: 'error', stream: null }), false);
+  assert.equal(isCandidateEligibleForTestStart({ status: 'unsupported', stream: null }), false);
+  assert.equal(isCandidateEligibleForTestStart({ status: 'active', stream: null }), false);
+
+  // Eligible immediately once camera opens — regardless of focus/lighting quality
+  assert.equal(isCandidateEligibleForTestStart({ status: 'active', stream: mockStream }), true);
+});
+
+test('mapCameraAccessError classifies permission, hardware, and busy errors without camera-optional bypass text', () => {
   const denied = mapCameraAccessError({ name: 'NotAllowedError' });
   assert.equal(denied.status, 'error');
-  assert.match(denied.title, /Permission Denied/i);
+  assert.match(denied.title, /Permission Required/i);
+  assert.doesNotMatch(denied.message, /continue with tab-switch/i);
 
   const missing = mapCameraAccessError({ name: 'NotFoundError' });
   assert.equal(missing.status, 'error');
   assert.match(missing.title, /No Camera Detected/i);
+  assert.doesNotMatch(missing.message, /continue with tab-switch/i);
 
   const busy = mapCameraAccessError({ name: 'NotReadableError' });
   assert.equal(busy.status, 'error');
@@ -35,7 +51,7 @@ test('getProctoringBadgeMeta returns clear labels for active and interrupted mon
 
   const off = getProctoringBadgeMeta('off');
   assert.equal(off.isLiveCamera, false);
-  assert.match(off.label, /Tab-Switch Monitor Active/i);
+  assert.match(off.label, /Camera Pending/i);
 });
 
 test('stopMediaStreamTracks stops every track safely without throwing', () => {

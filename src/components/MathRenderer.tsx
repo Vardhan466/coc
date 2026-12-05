@@ -5,20 +5,27 @@ interface MathRendererProps {
   content: string;
   className?: string;
   inline?: boolean;
+  displayMode?: boolean;
 }
 
 /**
  * Tokenizes text containing $...$ or $$...$$ formulas and renders them with KaTeX.
- * Memoized to eliminate costly DOM recalculations during rapid question palette navigation.
+ * When `displayMode` is true, `$...$` formulas render as block/display LaTeX equations
+ * with larger fractions, sums, and limits (`\frac`, `\sum`, `\sqrt`).
  */
-function renderMathString(text: string): string {
+export function renderMathString(text: string, forceDisplayMode = false): string {
   if (!text) return '';
-  if (!text.includes('$')) {
-    return text;
+
+  // Support raw formula expressions passed without $ delimiters when displayMode is requested
+  const normalizedText =
+    forceDisplayMode && !text.includes('$') ? `$$${text}$$` : text;
+
+  if (!normalizedText.includes('$')) {
+    return normalizedText;
   }
 
   // Replace $$...$$ block math first
-  let processed = text.replace(/\$\$([\s\S]+?)\$\$/g, (_, math) => {
+  let processed = normalizedText.replace(/\$\$([\s\S]+?)\$\$/g, (_, math) => {
     try {
       return katex.renderToString(math.trim(), {
         displayMode: true,
@@ -29,11 +36,11 @@ function renderMathString(text: string): string {
     }
   });
 
-  // Replace $...$ inline math next
+  // Replace $...$ inline math (or upgrade to displayMode if requested)
   processed = processed.replace(/\$([^\$\n]+?)\$/g, (_, math) => {
     try {
       return katex.renderToString(math.trim(), {
-        displayMode: false,
+        displayMode: forceDisplayMode,
         throwOnError: false,
       });
     } catch {
@@ -45,16 +52,16 @@ function renderMathString(text: string): string {
 }
 
 export const MathRenderer: React.FC<MathRendererProps> = React.memo(
-  ({ content, className = '', inline = false }) => {
+  ({ content, className = '', inline = false, displayMode = false }) => {
     const renderedHtml = useMemo(() => {
-      return renderMathString(content);
-    }, [content]);
+      return renderMathString(content, displayMode);
+    }, [content, displayMode]);
 
-    if (!content.includes('$')) {
+    if (!displayMode && !content.includes('$')) {
       return <span className={className}>{content}</span>;
     }
 
-    if (inline) {
+    if (inline && !displayMode) {
       return (
         <span
           className={`inline-math-container ${className}`}
@@ -65,17 +72,17 @@ export const MathRenderer: React.FC<MathRendererProps> = React.memo(
 
     return (
       <div
-        className={`math-block-container ${className}`}
+        className={`math-block-container max-w-full overflow-x-auto no-scrollbar ${className}`}
         dangerouslySetInnerHTML={{ __html: renderedHtml }}
       />
     );
   },
   (prevProps, nextProps) => {
-    // Custom shallow equality comparison for zero-cost memoization
     return (
       prevProps.content === nextProps.content &&
       prevProps.className === nextProps.className &&
-      prevProps.inline === nextProps.inline
+      prevProps.inline === nextProps.inline &&
+      prevProps.displayMode === nextProps.displayMode
     );
   }
 );

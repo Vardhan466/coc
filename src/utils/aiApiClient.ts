@@ -15,7 +15,21 @@ import type {
   AdminTopicsOverview,
   AdminAIChatResponse,
 } from '../types/aiSystem';
-import type { AttemptAnswer, SubjectTag, TestPaper } from '../types';
+import type { AttemptAnswer, SubjectTag, TestPaper, UserProfile } from '../types';
+import type { ConductedDailyTestPracticeItem } from './conductedDailyTests';
+import type {
+  CouponCodeRecord,
+  PaymentRecord,
+  PlanCode,
+  ReferralRecord,
+  UserSubscriptionRecord,
+  WalletTransactionRecord,
+} from '../types/grandTest';
+import type {
+  CouponValidationResult,
+  GrandTestAttemptSummary,
+  MonthlyGrandTestQuota,
+} from './grandTestEngine';
 
 async function getAdminHeaders(): Promise<Record<string, string>> {
   const headers: Record<string, string> = {
@@ -351,15 +365,23 @@ export async function regenerateAdminSyllabusDay(dayKey: string) {
   return data as { day: StudyPlanDay };
 }
 
-export async function fetchScheduledTests(): Promise<TestPaper[]> {
+export async function fetchScheduledTestsResult(): Promise<{ ok: boolean; tests: TestPaper[] }> {
   try {
     const res = await fetch('/api/scheduled-tests');
-    if (!res.ok) return [];
+    if (!res.ok) return { ok: false, tests: [] };
     const data = (await res.json()) as { scheduledTests: TestPaper[] };
-    return Array.isArray(data.scheduledTests) ? data.scheduledTests : [];
+    return {
+      ok: true,
+      tests: Array.isArray(data.scheduledTests) ? data.scheduledTests : [],
+    };
   } catch {
-    return [];
+    return { ok: false, tests: [] };
   }
+}
+
+export async function fetchScheduledTests(): Promise<TestPaper[]> {
+  const { tests } = await fetchScheduledTestsResult();
+  return tests;
 }
 
 export async function createAdminScheduledTest(paper: TestPaper): Promise<TestPaper> {
@@ -443,3 +465,427 @@ export async function resetAdminTopicCycle(
   return data as AdminTopicsOverview;
 }
 
+export async function fetchConductedDailyTests(): Promise<ConductedDailyTestPracticeItem[]> {
+  try {
+    const res = await fetch('/api/practice/conducted-daily-tests');
+    if (!res.ok) return [];
+    const data = (await res.json()) as { tests?: ConductedDailyTestPracticeItem[] };
+    return Array.isArray(data.tests) ? data.tests : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function syncStudentDirectoryRecord(profile: Partial<UserProfile>): Promise<void> {
+  if (profile.role && profile.role !== 'student') return;
+  if (!profile.fullName && !profile.studentId && !profile.email && !profile.uid) return;
+  try {
+    await fetch('/api/students/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(profile),
+    });
+  } catch {
+    // Best-effort non-blocking census sync
+  }
+}
+
+export async function fetchAdminStudentDirectory(): Promise<UserProfile[]> {
+  try {
+    const headers = await getAdminHeaders();
+    const res = await fetch('/api/admin/students', { headers });
+    if (!res.ok) return [];
+    const data = (await res.json()) as { students?: UserProfile[] };
+    return Array.isArray(data.students) ? data.students : [];
+  } catch {
+    return [];
+  }
+}
+
+export interface GrandTestWalletSnapshotPayload {
+  userId: string;
+  referralCode: string;
+  referredByCode?: string | null;
+  coinBalance: number;
+  activeSubscription?: UserSubscriptionRecord | null;
+  subscriptions: UserSubscriptionRecord[];
+  referrals: ReferralRecord[];
+  transactions: WalletTransactionRecord[];
+  payments?: PaymentRecord[];
+  attempts?: GrandTestAttemptSummary[];
+}
+
+export interface GrandTestActorInput {
+  userId: string;
+  studentId?: string;
+  fullName?: string;
+  email?: string;
+  referralCode?: string;
+  referredByCode?: string | null;
+}
+
+export interface AdminGrandTestSalesResponse {
+  summary: {
+    totalUsers: number;
+    activeSubscribers: number;
+    lowRemainingUsers?: number;
+    totalSalesCount: number;
+    totalRevenueInr: number;
+    totalCoinsIssued: number;
+    totalCoinsRedeemed: number;
+    successfulReferrals: number;
+  };
+  planBreakdown: Array<{
+    code: PlanCode;
+    nameEn: string;
+    nameTe: string;
+    priceInr: number;
+    totalTests: number;
+    referralRewardCoins: number;
+    salesCount: number;
+    grossValueInr: number;
+    coinsRedeemed: number;
+    netRevenueInr: number;
+  }>;
+  users: Array<{
+    userId: string;
+    studentId: string;
+    fullName: string;
+    referralCode: string;
+    coinBalance: number;
+    activePlanName: string;
+    planStatus: string;
+    testsTotal: number;
+    testsUsed: number;
+    testsRemaining: number;
+    isLowRemaining?: boolean;
+    referralCount: number;
+    referralCap: number;
+    attemptsCount: number;
+    createdAt: string;
+  }>;
+  recentPayments: PaymentRecord[];
+  recentReferrals: ReferralRecord[];
+  monthlyQuota: MonthlyGrandTestQuota;
+}
+
+export async function fetchGrandTestWalletState(
+  actor: GrandTestActorInput
+): Promise<GrandTestWalletSnapshotPayload | null> {
+  try {
+    const headers = await getAdminHeaders();
+    const res = await fetch('/api/grand-test/wallet/sync', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(actor),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { wallet?: GrandTestWalletSnapshotPayload };
+    return data.wallet || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function checkoutGrandTestPlanServer(params: {
+  actor: GrandTestActorInput;
+  planCode: PlanCode;
+  coinsToApply: number;
+  couponCode?: string | null;
+  referredByCode?: string | null;
+  idempotencyKey?: string;
+}): Promise<{
+  ok: boolean;
+  error?: string;
+  wallet?: GrandTestWalletSnapshotPayload;
+  subscription?: UserSubscriptionRecord;
+  payment?: PaymentRecord;
+  referralOutcome?: {
+    processed: boolean;
+    status: string;
+    rewardCoins: number;
+    reason?: string;
+  };
+}> {
+  const headers = await getAdminHeaders();
+  const res = await fetch('/api/grand-test/checkout', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      ...params.actor,
+      referralCodeOwn: params.actor.referralCode,
+      planCode: params.planCode,
+      coinsToApply: params.coinsToApply,
+      couponCode: params.couponCode || null,
+      referredByCode: params.referredByCode || null,
+      idempotencyKey: params.idempotencyKey,
+    }),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    return {
+      ok: false,
+      error: data.error || `Checkout failed (HTTP ${res.status})`,
+      wallet: data.wallet,
+    };
+  }
+  return {
+    ok: true,
+    wallet: data.wallet,
+    subscription: data.subscription,
+    payment: data.payment,
+    referralOutcome: data.referralOutcome,
+  };
+}
+
+export async function startGrandTestServer(params: {
+  actor: GrandTestActorInput;
+  testId: string;
+  testTitle: string;
+  scheduledDate: string;
+  enforceMonFri?: boolean;
+}): Promise<{
+  allowed: boolean;
+  requiresUpgrade?: boolean;
+  error?: string;
+  attempt?: GrandTestAttemptSummary;
+  wallet?: GrandTestWalletSnapshotPayload;
+}> {
+  const headers = await getAdminHeaders();
+  const res = await fetch('/api/grand-test/tests/start', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      ...params.actor,
+      testId: params.testId,
+      testTitle: params.testTitle,
+      scheduledDate: params.scheduledDate,
+      enforceMonFri: params.enforceMonFri,
+    }),
+  });
+  const data = await res.json();
+  return {
+    allowed: Boolean(data.allowed && res.ok),
+    requiresUpgrade: Boolean(data.requiresUpgrade),
+    error: data.error,
+    attempt: data.attempt,
+    wallet: data.wallet,
+  };
+}
+
+export async function submitGrandTestServer(params: {
+  actor: GrandTestActorInput;
+  attemptId?: string;
+  testId: string;
+  testTitle: string;
+  scheduledDate: string;
+  score: number;
+  correctCount: number;
+  incorrectCount: number;
+  unattemptedCount: number;
+}): Promise<{ wallet?: GrandTestWalletSnapshotPayload; attempt?: GrandTestAttemptSummary }> {
+  const headers = await getAdminHeaders();
+  const res = await fetch('/api/grand-test/tests/submit', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      ...params.actor,
+      attemptId: params.attemptId,
+      testId: params.testId,
+      testTitle: params.testTitle,
+      scheduledDate: params.scheduledDate,
+      score: params.score,
+      correctCount: params.correctCount,
+      incorrectCount: params.incorrectCount,
+      unattemptedCount: params.unattemptedCount,
+    }),
+  });
+  if (!res.ok) return {};
+  return (await res.json()) as {
+    wallet?: GrandTestWalletSnapshotPayload;
+    attempt?: GrandTestAttemptSummary;
+  };
+}
+
+export async function fetchGrandTestScheduleQuota(
+  monthKey: string
+): Promise<MonthlyGrandTestQuota | null> {
+  try {
+    const res = await fetch(
+      `/api/grand-test/schedule-quota?month=${encodeURIComponent(monthKey)}`
+    );
+    if (!res.ok) return null;
+    return (await res.json()) as MonthlyGrandTestQuota;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchAdminGrandTestSales(
+  monthKey?: string
+): Promise<AdminGrandTestSalesResponse | null> {
+  if (!auth.currentUser) {
+    return null;
+  }
+  try {
+    const headers = await getAdminHeaders();
+    const qs = monthKey ? `?month=${encodeURIComponent(monthKey)}` : '';
+    const res = await fetch(`/api/grand-test/admin/sales${qs}`, { headers });
+    if (!res.ok) return null;
+    return (await res.json()) as AdminGrandTestSalesResponse;
+  } catch {
+    return null;
+  }
+}
+
+export interface CouponValidationApiResult {
+  valid: boolean;
+  code?: string;
+  discountInr?: number;
+  applicablePlans?: PlanCode[];
+  expiresAt?: string;
+  reasonCode?: CouponValidationResult['reasonCode'];
+  error?: string;
+  networkError?: boolean;
+}
+
+export async function validateGrandTestCoupon(
+  code: string,
+  planCode: PlanCode
+): Promise<CouponValidationApiResult> {
+  try {
+    const res = await fetch('/api/grand-test/coupons/validate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code, planCode }),
+    });
+    const data = (await res.json()) as CouponValidationApiResult;
+    if (!res.ok) {
+      return {
+        valid: false,
+        reasonCode: data.reasonCode || 'NOT_FOUND',
+        error: data.error || 'Invalid coupon code.',
+      };
+    }
+    return data;
+  } catch {
+    return { valid: false, networkError: true, error: 'Coupon validation server unreachable.' };
+  }
+}
+
+export async function fetchAdminCoupons(): Promise<{
+  ok: boolean;
+  coupons: CouponCodeRecord[];
+  requiresCloudAdmin?: boolean;
+}> {
+  if (!auth.currentUser) {
+    return { ok: false, coupons: [], requiresCloudAdmin: true };
+  }
+  try {
+    const headers = await getAdminHeaders();
+    const res = await fetch('/api/grand-test/admin/coupons', { headers });
+    if (res.status === 401 || res.status === 403) {
+      return { ok: false, coupons: [], requiresCloudAdmin: true };
+    }
+    if (!res.ok) return { ok: false, coupons: [] };
+    const data = (await res.json()) as { coupons?: CouponCodeRecord[] };
+    return { ok: true, coupons: Array.isArray(data.coupons) ? data.coupons : [] };
+  } catch {
+    return { ok: false, coupons: [] };
+  }
+}
+
+export async function createAdminCoupon(params: {
+  code?: string;
+  discountInr: number;
+  applicablePlans: PlanCode[];
+  expiresAt?: string;
+  durationMinutes?: number;
+}): Promise<{
+  ok: boolean;
+  coupon?: CouponCodeRecord;
+  error?: string;
+  requiresCloudAdmin?: boolean;
+}> {
+  if (!auth.currentUser) {
+    return { ok: false, requiresCloudAdmin: true };
+  }
+  try {
+    const headers = await getAdminHeaders();
+    const res = await fetch('/api/grand-test/admin/coupons', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(params),
+    });
+    if (res.status === 401 || res.status === 403) {
+      return { ok: false, requiresCloudAdmin: true, error: 'Admin Firebase session required.' };
+    }
+    const data = (await res.json()) as { coupon?: CouponCodeRecord; error?: string };
+    if (!res.ok || !data.coupon) {
+      return { ok: false, error: data.error || 'Could not create coupon code.' };
+    }
+    return { ok: true, coupon: data.coupon };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Network error creating coupon.' };
+  }
+}
+
+export async function toggleAdminCoupon(
+  couponId: string,
+  isActive: boolean,
+  expiresAt?: string
+): Promise<{
+  ok: boolean;
+  coupon?: CouponCodeRecord;
+  error?: string;
+  requiresCloudAdmin?: boolean;
+}> {
+  if (!auth.currentUser) {
+    return { ok: false, requiresCloudAdmin: true };
+  }
+  try {
+    const headers = await getAdminHeaders();
+    const res = await fetch(`/api/grand-test/admin/coupons/${encodeURIComponent(couponId)}`, {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({ isActive, ...(expiresAt ? { expiresAt } : {}) }),
+    });
+    if (res.status === 401 || res.status === 403) {
+      return { ok: false, requiresCloudAdmin: true };
+    }
+    const data = (await res.json()) as { coupon?: CouponCodeRecord; error?: string };
+    if (!res.ok || !data.coupon) {
+      return { ok: false, error: data.error || 'Could not update coupon.' };
+    }
+    return { ok: true, coupon: data.coupon };
+  } catch {
+    return { ok: false, error: 'Network error updating coupon.' };
+  }
+}
+
+export async function deleteAdminCoupon(couponId: string): Promise<{
+  ok: boolean;
+  error?: string;
+  requiresCloudAdmin?: boolean;
+}> {
+  if (!auth.currentUser) {
+    return { ok: false, requiresCloudAdmin: true };
+  }
+  try {
+    const headers = await getAdminHeaders();
+    const res = await fetch(`/api/grand-test/admin/coupons/${encodeURIComponent(couponId)}`, {
+      method: 'DELETE',
+      headers,
+    });
+    if (res.status === 401 || res.status === 403) {
+      return { ok: false, requiresCloudAdmin: true };
+    }
+    if (!res.ok) {
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      return { ok: false, error: data.error || 'Could not delete coupon.' };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, error: 'Network error deleting coupon.' };
+  }
+}

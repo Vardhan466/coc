@@ -1,19 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowRight, BellRing, X } from 'lucide-react';
 import {
+  DISMISS_IN_APP_NOTIFICATION_EVENT,
   IN_APP_NOTIFICATION_EVENT,
   type InAppNotificationPayload,
 } from '../utils/notifications';
 import { getISTNowParts } from '../utils/istTime';
 
 interface NotificationBannerProps {
-  onNavigate?: (targetTab: 'tests' | 'results' | 'practice') => void;
+  onNavigate?: (targetTab: 'tests' | 'results' | 'plans') => void;
 }
 
-const TARGET_CTA_LABELS: Record<'tests' | 'results' | 'practice', string> = {
+const TARGET_CTA_LABELS: Record<'tests' | 'results' | 'plans', string> = {
   tests: 'Open Daily Tests',
   results: 'Open Results',
-  practice: 'Open Speed Practice',
+  plans: 'Buy Plan',
 };
 
 export const NotificationBanner: React.FC<NotificationBannerProps> = ({ onNavigate }) => {
@@ -43,9 +44,24 @@ export const NotificationBanner: React.FC<NotificationBannerProps> = ({ onNaviga
       timers.set(detail.id, dismissTimer);
     };
 
+    const handleDismissByPrefix = (event: Event) => {
+      const custom = event as CustomEvent<{ prefix?: string }>;
+      const prefix = custom.detail?.prefix;
+      if (!prefix) return;
+      setItems((prev) => prev.filter((item) => !item.id.startsWith(prefix)));
+      for (const [id, timerId] of timers.entries()) {
+        if (id.startsWith(prefix)) {
+          window.clearTimeout(timerId);
+          timers.delete(id);
+        }
+      }
+    };
+
     window.addEventListener(IN_APP_NOTIFICATION_EVENT, handleNotification);
+    window.addEventListener(DISMISS_IN_APP_NOTIFICATION_EVENT, handleDismissByPrefix);
     return () => {
       window.removeEventListener(IN_APP_NOTIFICATION_EVENT, handleNotification);
+      window.removeEventListener(DISMISS_IN_APP_NOTIFICATION_EVENT, handleDismissByPrefix);
       timers.forEach((timerId) => window.clearTimeout(timerId));
       timers.clear();
     };
@@ -61,7 +77,7 @@ export const NotificationBanner: React.FC<NotificationBannerProps> = ({ onNaviga
     <div
       aria-live="polite"
       aria-label="Live Schedule Notifications"
-      className="fixed top-[72px] right-4 z-40 w-[calc(100vw-2rem)] max-w-sm space-y-2.5 pointer-events-none"
+      className="fixed bottom-[76px] right-2.5 sm:right-4 lg:bottom-auto lg:top-[76px] lg:right-5 z-40 w-[calc(100vw-1.25rem)] sm:w-[calc(100vw-2rem)] max-w-sm space-y-2 pointer-events-none"
     >
       {items.map((item) => {
         const ctaLabel = item.targetTab ? TARGET_CTA_LABELS[item.targetTab] : null;
@@ -69,51 +85,54 @@ export const NotificationBanner: React.FC<NotificationBannerProps> = ({ onNaviga
           <div
             key={item.id}
             role="status"
-            className="pointer-events-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-4 shadow-xl text-slate-900 dark:text-slate-100 animate-smooth-in"
+            className="pointer-events-auto bg-white border border-slate-200 shadow-[0_14px_34px_rgba(15,23,42,0.14)] rounded-2xl overflow-hidden text-slate-800 animate-modal-pop"
           >
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-start gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-lg bg-amber-50 dark:bg-amber-950/70 border border-amber-200 dark:border-amber-800 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-                  <BellRing className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums">
-                    Schedule Alert · {item.istLabel}
+            <div className="nexus-spectrum-bar" aria-hidden="true" />
+            <div className="p-3 sm:p-4">
+              <div className="flex items-start justify-between gap-2 sm:gap-3">
+                <div className="flex items-start gap-2 sm:gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center shrink-0">
+                    <BellRing className="w-4 h-4" />
                   </div>
-                  <h4 className="text-xs font-bold text-slate-900 dark:text-white leading-snug mt-0.5">
-                    {item.title}
-                  </h4>
-                  <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
-                    {item.body}
-                  </p>
+                  <div className="min-w-0">
+                    <div className="text-[10px] sm:text-[11px] font-mono text-slate-500 tabular-nums">
+                      Schedule Alert · {item.istLabel}
+                    </div>
+                    <h4 className="font-display text-xs font-extrabold text-slate-900 leading-snug mt-0.5">
+                      {item.title}
+                    </h4>
+                    <p className="text-[11px] text-slate-600 mt-0.5 sm:mt-1 leading-snug sm:leading-relaxed">
+                      {item.body}
+                    </p>
+                  </div>
                 </div>
-              </div>
 
-              <button
-                type="button"
-                onClick={() => dismiss(item.id)}
-                aria-label={`Dismiss alert: ${item.title}`}
-                className="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {ctaLabel && item.targetTab && onNavigate && (
-              <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    onNavigate(item.targetTab!);
-                    dismiss(item.id);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-emerald-600 hover:bg-slate-800 dark:hover:bg-emerald-500 text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  onClick={() => dismiss(item.id)}
+                  aria-label={`Dismiss alert: ${item.title}`}
+                  className="p-1.5 min-w-[32px] min-h-[32px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
                 >
-                  <span>{ctaLabel}</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
+                  <X className="w-4 h-4" />
                 </button>
               </div>
-            )}
+
+              {ctaLabel && item.targetTab && onNavigate && (
+                <div className="mt-2.5 pt-2.5 border-t border-slate-100 flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onNavigate(item.targetTab!);
+                      dismiss(item.id);
+                    }}
+                    className="btn-nexus inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[34px] text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <span>{ctaLabel}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         );
       })}

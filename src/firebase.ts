@@ -1,11 +1,18 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, onAuthStateChanged } from 'firebase/auth';
+import { getAuth, onAuthStateChanged, setPersistence, browserLocalPersistence } from 'firebase/auth';
 import { getFirestore, doc, getDocFromServer } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
+
+try {
+  auth.useDeviceLanguage();
+  void setPersistence(auth, browserLocalPersistence).catch(() => {});
+} catch {
+  // Non-fatal in restricted storage environments
+}
 
 export enum OperationType {
   CREATE = 'create',

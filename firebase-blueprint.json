@@ -2,7 +2,7 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Private student or administrator account document containing PII",
+      "description": "Private candidate or administrator account document containing PII and server-maintained wallet balance",
       "type": "object",
       "properties": {
         "id": {
@@ -13,7 +13,7 @@
         },
         "studentId": {
           "type": "string",
-          "description": "Unique deterministic student roll number (e.g. COC-2026-98124)",
+          "description": "Unique deterministic candidate ID (e.g. COC-2026-98124)",
           "maxLength": 64,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
@@ -50,7 +50,7 @@
         },
         "batch": {
           "type": "string",
-          "description": "Study batch or tier pass",
+          "description": "Study batch or plan label",
           "maxLength": 80
         },
         "dailyStreak": {
@@ -68,13 +68,37 @@
         },
         "referralCode": {
           "type": "string",
-          "description": "Referral invite code",
+          "description": "Unique user referral invite code generated at signup",
           "maxLength": 64
         },
         "referredBy": {
           "type": "string",
-          "description": "Referrer identifier",
+          "description": "Referrer referral code or UID captured at signup",
           "maxLength": 64
+        },
+        "coinBalance": {
+          "type": "number",
+          "description": "Denormalized Gold Coin balance updated transactionally by Cloud Functions only"
+        },
+        "activeSubscriptionId": {
+          "type": "string",
+          "description": "Server-assigned active subscription document ID",
+          "maxLength": 128
+        },
+        "activePlanId": {
+          "type": "string",
+          "description": "Server-assigned active plan identifier",
+          "enum": ["plan_1_single", "plan_10_pack", "plan_20_pack"]
+        },
+        "preferredLang": {
+          "type": "string",
+          "description": "Preferred UI language",
+          "enum": ["en", "te", "hi"]
+        },
+        "deviceFingerprint": {
+          "type": "string",
+          "description": "Anti-fraud hashed device identifier captured at signup",
+          "maxLength": 128
         },
         "badges": {
           "type": "array",
@@ -95,6 +119,259 @@
         }
       },
       "required": ["id", "studentId", "name", "email", "state", "district", "role", "createdAt", "updatedAt"]
+    },
+    "Plan": {
+      "title": "Plan",
+      "description": "Config-driven Grand Test subscription tier (Single ₹15, 10 Tests ₹100, 20 Tests ₹150)",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "code": {
+          "type": "string",
+          "enum": ["plan_1_single", "plan_10_pack", "plan_20_pack"]
+        },
+        "nameEn": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "nameTe": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "descriptionEn": { "type": "string", "maxLength": 240 },
+        "descriptionTe": { "type": "string", "maxLength": 320 },
+        "priceInr": { "type": "number" },
+        "totalTests": { "type": "number" },
+        "referralRewardCoins": { "type": "number" },
+        "maxReferralsPerPurchase": { "type": "number" },
+        "validityDays": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": [
+        "id", "code", "nameEn", "nameTe", "priceInr", "totalTests",
+        "referralRewardCoins", "maxReferralsPerPurchase", "isActive", "sortOrder", "updatedAt"
+      ]
+    },
+    "UserSubscription": {
+      "title": "UserSubscription",
+      "description": "Server-managed candidate Grand Test subscription tracking Total, Used, Remaining, and Referral Cap",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "planId": { "type": "string", "enum": ["plan_1_single", "plan_10_pack", "plan_20_pack"] },
+        "planName": { "type": "string", "maxLength": 80 },
+        "total": { "type": "number" },
+        "used": { "type": "number" },
+        "remaining": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "exhausted", "expired"] },
+        "referralCount": { "type": "number" },
+        "referralCap": { "type": "number" },
+        "referralRewardCoins": { "type": "number" },
+        "paymentId": { "type": "string", "maxLength": 128 },
+        "coinsUsed": { "type": "number" },
+        "couponCode": { "type": "string", "maxLength": 24 },
+        "couponDiscountInr": { "type": "number" },
+        "pricePaidInr": { "type": "number" },
+        "purchasedAt": { "type": "string" },
+        "expiresAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": [
+        "id", "userId", "planId", "total", "used", "remaining",
+        "status", "referralCount", "referralCap", "purchasedAt", "updatedAt"
+      ]
+    },
+    "Referral": {
+      "title": "Referral",
+      "description": "Server-managed referral tracking record linking referrer, referred candidate, and reward eligibility",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referrerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referredUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referredNameMasked": { "type": "string", "maxLength": 80 },
+        "referralCode": { "type": "string", "maxLength": 64 },
+        "deviceFingerprint": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["pending", "successful", "capped", "ineligible"] },
+        "rewardCoins": { "type": "number" },
+        "subscriptionId": { "type": "string", "maxLength": 128 },
+        "paymentId": { "type": "string", "maxLength": 128 },
+        "ineligibleReason": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "referrerUid", "referredUid", "referredNameMasked", "referralCode", "status", "rewardCoins", "createdAt", "updatedAt"]
+    },
+    "WalletTransaction": {
+      "title": "WalletTransaction",
+      "description": "Append-only Gold Coin ledger written strictly by server transactions (1 Coin = ₹1)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["earn", "use"] },
+        "coins": { "type": "number" },
+        "refType": { "type": "string", "enum": ["referral_reward", "plan_checkout_discount", "admin_adjustment"] },
+        "refId": { "type": "string", "maxLength": 128 },
+        "descriptionEn": { "type": "string", "maxLength": 160 },
+        "descriptionTe": { "type": "string", "maxLength": 200 },
+        "balanceAfter": { "type": "number" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "userId", "type", "coins", "refType", "refId", "createdAt"]
+    },
+    "GrandTest": {
+      "title": "GrandTest",
+      "description": "Monday-Friday scheduled Daily Grand Test metadata and sanitized questions (no answer keys)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "titleTe": { "type": "string", "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 500 },
+        "descriptionTe": { "type": "string", "maxLength": 600 },
+        "scheduledDate": { "type": "string", "maxLength": 20, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "dayOfWeek": { "type": "number" },
+        "monthKey": { "type": "string", "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}$" },
+        "monthlySlotNumber": { "type": "number" },
+        "startTimeIST": { "type": "string", "maxLength": 10 },
+        "endTimeIST": { "type": "string", "maxLength": 10 },
+        "durationSeconds": { "type": "number" },
+        "totalQuestions": { "type": "number" },
+        "questionsCdnUrl": { "type": "string", "maxLength": 300 },
+        "questionsPreview": { "type": "array" },
+        "status": { "type": "string", "enum": ["scheduled", "live", "closed", "published"] },
+        "proctoringRequired": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": [
+        "id", "title", "scheduledDate", "dayOfWeek", "monthKey", "monthlySlotNumber",
+        "durationSeconds", "totalQuestions", "status", "proctoringRequired", "createdBy", "createdAt", "updatedAt"
+      ]
+    },
+    "TestQuestionKey": {
+      "title": "TestQuestionKey",
+      "description": "Server-only answer key and explanation vault isolated from all non-admin clients",
+      "type": "object",
+      "properties": {
+        "testId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "questions": { "type": "array" },
+        "markingPositive": { "type": "number" },
+        "markingNegative": { "type": "number" },
+        "releaseAnswersAfterClose": { "type": "boolean" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["testId", "questions", "markingPositive", "markingNegative", "updatedBy", "updatedAt"]
+    },
+    "TestAttempt": {
+      "title": "TestAttempt",
+      "description": "Server-initiated Grand Test attempt with authoritative endsAt, auto-submit reason, and answer sync",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "testId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subscriptionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["in_progress", "submitted", "auto_submitted", "expired"] },
+        "submitReason": {
+          "type": "string",
+          "enum": ["face_absent", "multi_face", "fullscreen_exit", "tab_switch", "timeout", "manual", "camera_off"]
+        },
+        "answers": { "type": "array" },
+        "score": { "type": "number" },
+        "correctCount": { "type": "number" },
+        "incorrectCount": { "type": "number" },
+        "unattemptedCount": { "type": "number" },
+        "rank": { "type": "number" },
+        "percentile": { "type": "number" },
+        "violationCount": { "type": "number" },
+        "startedAt": { "type": "string" },
+        "endsAt": { "type": "string" },
+        "submittedAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "userId", "testId", "subscriptionId", "status", "startedAt", "endsAt", "updatedAt"]
+    },
+    "ProctoringEvent": {
+      "title": "ProctoringEvent",
+      "description": "Privacy-preserving proctoring violation event (zero image or video storage)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "attemptId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "testId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eventType": {
+          "type": "string",
+          "enum": ["face_absent", "multi_face", "camera_off", "fullscreen_exit", "tab_switch", "blur", "shortcut_blocked", "low_light_warning"]
+        },
+        "severity": { "type": "string", "enum": ["warning", "fatal"] },
+        "durationMs": { "type": "number" },
+        "triggeredAutoSubmit": { "type": "boolean" },
+        "details": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "attemptId", "userId", "testId", "eventType", "severity", "triggeredAutoSubmit", "createdAt"]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "Idempotent server-verified payment record behind PaymentProvider abstraction",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "planId": { "type": "string", "enum": ["plan_1_single", "plan_10_pack", "plan_20_pack"] },
+        "provider": { "type": "string", "enum": ["dummy", "razorpay"] },
+        "providerOrderId": { "type": "string", "maxLength": 128 },
+        "providerPaymentId": { "type": "string", "maxLength": 128 },
+        "idempotencyKey": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "planPriceInr": { "type": "number" },
+        "coinsUsed": { "type": "number" },
+        "couponCode": { "type": "string", "maxLength": 24 },
+        "couponDiscountInr": { "type": "number" },
+        "payableAmountInr": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "succeeded", "failed"] },
+        "subscriptionId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": [
+        "id", "userId", "planId", "provider", "idempotencyKey",
+        "planPriceInr", "coinsUsed", "payableAmountInr", "status", "createdAt", "updatedAt"
+      ]
+    },
+    "AdminLog": {
+      "title": "AdminLog",
+      "description": "Immutable administrative action and moderation log",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorEmail": { "type": "string", "maxLength": 128 },
+        "action": { "type": "string", "maxLength": 100 },
+        "targetType": { "type": "string", "enum": ["test", "plan", "user", "subscription", "referral", "proctoring", "system"] },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "actorUid", "actorEmail", "action", "targetType", "targetId", "summary", "createdAt"]
+    },
+    "ShardedCounterShard": {
+      "title": "ShardedCounterShard",
+      "description": "Distributed counter shard preventing hotspot contention during 100k concurrent exam launches/submissions",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "testId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "startedCount": { "type": "number" },
+        "submittedCount": { "type": "number" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "testId", "startedCount", "submittedCount", "updatedAt"]
     },
     "UserProgress": {
       "title": "UserProgress",
@@ -358,16 +635,82 @@
         "timestamp": { "type": "string" }
       },
       "required": ["id", "actorUid", "operation", "model", "status", "timestamp"]
+    },
+    "CouponCode": {
+      "title": "CouponCode",
+      "description": "Admin-generated discount coupon restricted to ₹100 and ₹150 plans with expiration time",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 4, "maxLength": 24, "pattern": "^[A-Z0-9_\\-]+$" },
+        "discountInr": { "type": "number" },
+        "applicablePlans": { "type": "array" },
+        "expiresAt": { "type": "string" },
+        "isActive": { "type": "boolean" },
+        "usageCount": { "type": "number" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "code", "discountInr", "applicablePlans", "expiresAt", "isActive", "usageCount", "createdBy", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Private user account profiles with PII (restricted to owner and verified SuperAdmin)"
+      "description": "Private user account profiles with PII and server-only wallet/plan fields"
+    },
+    "/plans/{planId}": {
+      "schema": { "$ref": "#/entities/Plan" },
+      "description": "Config-driven Grand Test plans (Single ₹15, 10 Tests ₹100, 20 Tests ₹150)"
+    },
+    "/coupons/{couponId}": {
+      "schema": { "$ref": "#/entities/CouponCode" },
+      "description": "Admin-generated discount coupons eligible only for ₹100 and ₹150 subscription plans"
+    },
+    "/user_subscriptions/{subscriptionId}": {
+      "schema": { "$ref": "#/entities/UserSubscription" },
+      "description": "Server-managed candidate subscriptions (Total / Used / Remaining / Status / Referral cap)"
+    },
+    "/referrals/{referralId}": {
+      "schema": { "$ref": "#/entities/Referral" },
+      "description": "Server-managed referral tracking records with active-plan and cap enforcement"
+    },
+    "/wallet_transactions/{txId}": {
+      "schema": { "$ref": "#/entities/WalletTransaction" },
+      "description": "Append-only Gold Coin ledger (earn/use) updated only by Cloud Functions"
+    },
+    "/tests/{testId}": {
+      "schema": { "$ref": "#/entities/GrandTest" },
+      "description": "Monday-Friday Grand Tests schedule and sanitized client metadata (max 20/month)"
+    },
+    "/tests/{testId}/shards/{shardId}": {
+      "schema": { "$ref": "#/entities/ShardedCounterShard" },
+      "description": "Sharded counters avoiding 1-write/s hotspot contention during peak test launches"
+    },
+    "/test_questions/{testId}": {
+      "schema": { "$ref": "#/entities/TestQuestionKey" },
+      "description": "Server-only answer key vault completely blocked from non-admin client reads"
+    },
+    "/test_attempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/TestAttempt" },
+      "description": "Server-initiated exam attempts with authoritative endsAt, answer sync, and auto-submit reason"
+    },
+    "/proctoring_events/{eventId}": {
+      "schema": { "$ref": "#/entities/ProctoringEvent" },
+      "description": "Privacy-safe proctoring violation log (no video/images stored)"
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRecord" },
+      "description": "Idempotent plan checkout payment records"
+    },
+    "/admin_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminLog" },
+      "description": "Immutable admin actions, fraud flags, and schedule audit trail"
     },
     "/users/{userId}/attempts/{attemptId}": {
       "schema": { "$ref": "#/entities/ExamAttempt" },
-      "description": "Immutable exam attempt logs scoped by user UID"
+      "description": "Immutable legacy/daily exam attempt logs scoped by user UID"
     },
     "/users/{userId}/progress/{progressId}": {
       "schema": { "$ref": "#/entities/UserProgress" },

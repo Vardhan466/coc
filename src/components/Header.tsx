@@ -8,18 +8,13 @@ import {
 } from '../utils/notifications';
 import {
   Shield,
-  CheckCircle2,
   Settings,
   LogOut,
-  Flame,
-  Sun,
-  Moon,
   Bell,
-  Snowflake,
   ArrowRight,
   X,
+  Coins,
 } from 'lucide-react';
-import { getStreakMilestone } from '../utils/streakMilestones';
 
 interface HeaderProps {
   user: UserProfile;
@@ -28,14 +23,12 @@ interface HeaderProps {
   setActiveTab: (tab: string) => void;
   onOpenSettings: () => void;
   onLogout?: () => void;
-  streak?: number;
-  streakFreezes?: number;
   notifications?: SmartTriggerNotification[];
   onMarkNotificationsRead?: () => void;
   onMarkSingleNotificationRead?: (notifId: string) => void;
   onTriggerNotificationAction?: (notif: SmartTriggerNotification) => void;
-  isDark?: boolean;
-  onToggleTheme?: () => void;
+  coinBalance?: number;
+  onOpenWallet?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -45,18 +38,15 @@ export const Header: React.FC<HeaderProps> = ({
   setActiveTab,
   onOpenSettings,
   onLogout,
-  streak,
-  streakFreezes = 1,
   notifications = [],
   onMarkNotificationsRead,
   onMarkSingleNotificationRead,
   onTriggerNotificationAction,
-  isDark = false,
-  onToggleTheme,
+  coinBalance = 0,
+  onOpenWallet,
 }) => {
   const isAdmin = currentRole !== 'student';
   const t = getTranslation(user.language);
-  const streakCount = streak ?? 0;
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [notifEnabled, setNotifEnabled] = useState<boolean>(() => getNotificationPrefs().enabled);
 
@@ -69,33 +59,33 @@ export const Header: React.FC<HeaderProps> = ({
   const unreadCount = notifications.filter((n) => !n.read).length;
 
   return (
-    <header className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-40 transition-colors">
-      <div className="max-w-[1400px] mx-auto px-3 sm:px-6 py-2.5 flex items-center justify-between gap-2 xl:gap-3">
+    <header className="bg-white/95 backdrop-blur-md text-slate-900 border-b border-slate-200/80 sticky top-0 z-40 transition-colors shadow-2xs">
+      <div className="max-w-[1400px] mx-auto px-2 sm:px-6 py-2 flex items-center justify-between gap-2 xl:gap-3">
         {/* Brand Zone */}
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-slate-900 dark:bg-emerald-600 text-white flex items-center justify-center font-black text-xs sm:text-sm tracking-tight shadow-xs shrink-0">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-linear-to-br from-[#6d28d9] to-[#0891b2] text-white flex items-center justify-center font-display font-extrabold text-xs sm:text-sm tracking-tight shadow-xs shrink-0">
             COC
           </div>
-          <div className="shrink-0">
-            <div className="flex items-center gap-2">
-              <span className="font-bold text-xs min-[420px]:text-sm sm:text-base tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
-                {t.brandName}
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+              <span className="font-display font-bold text-xs min-[420px]:text-sm sm:text-base tracking-tight text-slate-900 truncate max-w-[110px] min-[375px]:max-w-[165px] sm:max-w-none">
+                {isAdmin ? (
+                  <>
+                    <span className="min-[400px]:hidden">COC Admin</span>
+                    <span className="hidden min-[400px]:inline">{t.brandName}</span>
+                  </>
+                ) : (
+                  t.brandName
+                )}
               </span>
               <span
                 className={`${
                   isAdmin ? 'hidden sm:inline-block' : 'hidden 2xl:inline-block'
-                } text-[11px] font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap`}
+                } text-[11px] font-medium text-slate-500 whitespace-nowrap`}
               >
                 · {t.dailyBadge}
               </span>
             </div>
-            <p
-              className={`${
-                isAdmin ? 'hidden sm:block' : 'hidden 2xl:block'
-              } text-[11px] text-slate-500 dark:text-slate-400 font-normal whitespace-nowrap`}
-            >
-              {t.brandTagline}
-            </p>
           </div>
         </div>
 
@@ -109,8 +99,6 @@ export const Header: React.FC<HeaderProps> = ({
               { id: 'tests', label: t.navTests },
               { id: 'results', label: t.navResults },
               { id: 'progress', label: t.navProgress },
-              { id: 'practice', label: t.navPractice },
-              { id: 'profile', label: t.navProfile },
             ].map((tab) => {
               const isActive = activeTab === tab.id;
               return (
@@ -133,61 +121,19 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Right Action Zone */}
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-          {/* Daily Streak + Streak Freeze Shield */}
-          {!isAdmin && (() => {
-            const milestone = getStreakMilestone(streakCount);
-            return (
-              <div
-                className="relative group flex items-center gap-1 sm:gap-1.5 px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg border border-amber-300 dark:border-amber-500/40 bg-linear-to-r from-amber-50 to-orange-50 dark:from-slate-900 dark:to-slate-800 text-slate-800 dark:text-amber-300 shadow-2xs hover:border-orange-400 dark:hover:border-amber-400 transition-all cursor-pointer whitespace-nowrap shrink-0"
-                onClick={() => setActiveTab('progress')}
-                title={`${streakCount}-Day Streak · ${streakFreezes} Streak Freeze(s) · ${milestone.title}`}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    setActiveTab('progress');
-                  }
-                }}
-              >
-                <Flame className="w-4 h-4 text-orange-600 dark:text-orange-400 fill-orange-500 dark:fill-orange-400 shrink-0" />
-                <div className="flex items-baseline gap-1">
-                  <span className="font-black text-xs sm:text-sm font-mono text-orange-950 dark:text-amber-300 tabular-nums">
-                    {streakCount}
-                  </span>
-                  <span className="text-[10px] text-orange-700 dark:text-orange-400 font-semibold">
-                    d
-                  </span>
-                  {streakFreezes > 0 && (
-                    <span className="hidden sm:inline-flex items-center gap-0.5 text-[10px] font-mono font-bold text-sky-700 dark:text-sky-400 ml-1">
-                      <Snowflake className="w-3 h-3" />
-                      {streakFreezes}
-                    </span>
-                  )}
-                </div>
 
-                {/* Hover Tooltip Card */}
-                <div className="absolute right-0 top-full mt-2 hidden group-hover:block z-50 w-64 p-3 bg-slate-900 dark:bg-slate-950 text-white rounded-xl shadow-xl text-xs pointer-events-none border border-slate-800 whitespace-normal">
-                  <div className="font-bold text-amber-300 flex items-center justify-between pb-1 border-b border-slate-800">
-                    <span>{milestone.title}</span>
-                    <span className="text-[10px] font-mono text-amber-400">{streakCount} Days</span>
-                  </div>
-                  <div className="text-[11px] text-amber-200/90 font-medium mt-1">
-                    {milestone.hindiTitle}
-                  </div>
-                  <p className="text-slate-300 mt-1 text-[11px] leading-snug">
-                    {milestone.description}
-                  </p>
-                  <div className="mt-2 pt-1.5 border-t border-slate-800/80 text-[10px] text-slate-400 flex items-center justify-between font-mono">
-                    <span className="flex items-center gap-1 text-sky-300">
-                      <Snowflake className="w-3 h-3" />
-                      <span>{streakFreezes} Streak Freeze</span>
-                    </span>
-                    <span className="text-amber-300 font-bold">Goal: {milestone.nextMilestoneStreak}d</span>
-                  </div>
-                </div>
-              </div>
-            );
-          })()}
+          {/* Gold Coin Wallet Header Button */}
+          {!isAdmin && (
+            <button
+              type="button"
+              onClick={onOpenWallet}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-500/10 dark:bg-amber-500/20 border border-amber-500/30 text-amber-700 dark:text-amber-300 font-bold text-xs hover:bg-amber-500/20 transition cursor-pointer shrink-0"
+              title="Gold Coin Wallet & Referrals"
+            >
+              <Coins className="w-4 h-4 text-amber-500" />
+              <span className="font-mono tabular-nums">🪙 {coinBalance ?? 0}</span>
+            </button>
+          )}
 
           {/* Smart Trigger Notifications Bell + Drawer */}
           {!isAdmin && (
@@ -197,18 +143,18 @@ export const Header: React.FC<HeaderProps> = ({
                 onClick={() => setIsNotifOpen((prev) => !prev)}
                 aria-label="Smart Notifications"
                 aria-expanded={isNotifOpen}
-                className="relative p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 transition-colors cursor-pointer shrink-0"
+                className="relative min-w-[34px] min-h-[34px] sm:min-w-0 sm:min-h-0 p-1.5 sm:p-2 flex items-center justify-center rounded-xl coc-clay-tile text-[#253448] dark:text-slate-200 hover:scale-[1.03] transition-all cursor-pointer shrink-0"
               >
                 <Bell className="w-4 h-4" />
                 {unreadCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center leading-none tabular-nums">
+                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#ED7777] text-white text-[10px] font-bold flex items-center justify-center leading-none tabular-nums shadow-xs">
                     {unreadCount}
                   </span>
                 )}
               </button>
 
               {isNotifOpen && (
-                <div className="fixed sm:absolute inset-x-3 sm:inset-x-auto sm:right-0 top-14 sm:top-full mt-0 sm:mt-2 sm:w-96 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl z-50 p-4 space-y-3 text-slate-900 dark:text-slate-100">
+                <div className="fixed sm:absolute inset-x-2 sm:inset-x-auto sm:right-0 top-12 sm:top-full mt-0 sm:mt-2 sm:w-96 coc-app-shell coc-clay-card rounded-[20px] sm:rounded-[24px] z-50 p-3 sm:p-4 space-y-2.5 sm:space-y-3 text-slate-900 dark:text-slate-100 animate-modal-pop">
                   <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
                     <div>
                       <div className="text-xs font-bold text-slate-900 dark:text-white">
@@ -347,62 +293,22 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
           )}
 
-          {/* Quick Theme Toggle */}
-          {onToggleTheme && (
-            <button
-              type="button"
-              onClick={onToggleTheme}
-              className="p-1.5 sm:p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 transition-colors cursor-pointer shrink-0"
-              title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-              aria-label="Toggle dark mode"
-            >
-              {isDark ? (
-                <Sun className="w-4 h-4 text-amber-400" />
-              ) : (
-                <Moon className="w-4 h-4 text-slate-600 dark:text-slate-300" />
-              )}
-            </button>
-          )}
-
           {/* Settings Button */}
           <button
             type="button"
             onClick={onOpenSettings}
             aria-label="Settings"
-            className="flex items-center gap-1.5 text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg transition-colors text-xs font-medium cursor-pointer whitespace-nowrap shrink-0"
-            title="Language & App Settings"
+            className="min-w-[34px] min-h-[34px] sm:min-w-0 sm:min-h-0 flex items-center justify-center gap-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl transition-all text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
+            title="App Settings"
           >
-            <Settings className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-slate-500 dark:text-slate-400" />
-            <span className="hidden 2xl:inline">
-              {user.language === 'te' ? 'సెట్టింగ్స్' : user.language === 'hi' ? 'सेटिंग्स' : 'Settings'}
-            </span>
+            <Settings className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-[#6d28d9]" />
+            <span className="hidden 2xl:inline">Settings</span>
           </button>
 
-          {/* User Profile Info (hidden on mobile where BottomNav already shows Profile tab) */}
-          {!isAdmin ? (
-            <button
-              type="button"
-              onClick={() => setActiveTab('profile')}
-              className="hidden md:flex items-center gap-2 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 px-2.5 py-1 rounded-lg transition-colors cursor-pointer shrink-0"
-            >
-              <div className="w-6 h-6 rounded-full bg-slate-900 dark:bg-emerald-600 text-white flex items-center justify-center font-semibold text-[11px] shrink-0">
-                {user.fullName.charAt(0)}
-              </div>
-              <div className="hidden xl:block text-left">
-                <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 leading-tight flex items-center gap-1">
-                  <span>{user.fullName.split(' ')[0]}</span>
-                  {user.profileComplete && (
-                    <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                  )}
-                </div>
-                <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400 leading-none">
-                  {user.studentId}
-                </div>
-              </div>
-            </button>
-          ) : (
-            <div className="flex items-center gap-1 sm:gap-1.5 border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg text-slate-700 dark:text-slate-200 text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0">
-              <Shield className="w-3.5 h-3.5 text-slate-700 dark:text-slate-300 shrink-0" />
+          {/* Admin Role Badge */}
+          {isAdmin && (
+            <div className="flex items-center gap-1 sm:gap-1.5 bg-violet-50 border border-violet-200 px-1.5 sm:px-2.5 py-1 sm:py-1.5 rounded-xl text-[#6d28d9] text-[10px] sm:text-xs font-bold whitespace-nowrap shrink-0">
+              <Shield className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#6d28d9] shrink-0" />
               <span className="sm:hidden">Admin</span>
               <span className="hidden sm:inline capitalize">{currentRole.replace(/([A-Z])/g, ' $1')}</span>
             </div>
@@ -414,7 +320,7 @@ export const Header: React.FC<HeaderProps> = ({
               type="button"
               onClick={onLogout}
               aria-label="Sign Out"
-              className="flex items-center gap-1 text-slate-600 dark:text-slate-400 hover:text-rose-700 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-slate-200 dark:border-slate-800 p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg transition-colors text-xs font-medium cursor-pointer whitespace-nowrap shrink-0"
+              className="min-w-[34px] min-h-[34px] sm:min-w-0 sm:min-h-0 flex items-center justify-center gap-1 bg-slate-50 border border-slate-200 text-slate-600 hover:text-rose-700 hover:bg-rose-50 hover:border-rose-200 p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl transition-all text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
               title="Sign Out"
             >
               <LogOut className="w-4 h-4 sm:w-3.5 sm:h-3.5" />

@@ -411,22 +411,22 @@ Challenge me on the daily 7 PM All-India Live Exam!
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/70 backdrop-blur-sm animate-smooth-in">
-      <div className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-2xl max-w-3xl w-full border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-5 bg-[#17324D]/60 backdrop-blur-xs">
+      <div className="coc-app-shell coc-clay-card text-[#253448] dark:text-slate-100 rounded-[20px] sm:rounded-[28px] max-w-3xl w-full border border-white/80 dark:border-slate-700 overflow-hidden flex flex-col max-h-[92vh] animate-modal-pop">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/60">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-amber-500/10 dark:bg-amber-400/10 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold">
-              <Share2 className="w-5 h-5" />
+        <div className="flex items-center justify-between gap-2 px-3.5 sm:px-6 py-2.5 sm:py-4 border-b border-[#17324D]/10 dark:border-slate-800 bg-white/50 dark:bg-slate-800/60">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl coc-grad-yellow text-[#B4690E] dark:text-amber-300 flex items-center justify-center font-bold shadow-2xs shrink-0">
+              <Share2 className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
-            <div>
-              <h2 className="text-base font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
+            <div className="min-w-0">
+              <h2 className="text-sm sm:text-base font-extrabold tracking-tight text-[#17324D] dark:text-white flex flex-wrap items-center gap-x-2 gap-y-0.5">
                 <span>Share Your Scorecard</span>
-                <span className="text-xs font-mono text-emerald-700 dark:text-emerald-400 font-semibold">
+                <span className="text-xs font-mono text-[#2E8B57] dark:text-emerald-400 font-bold">
                   · AIR #{rank}
                 </span>
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-[11px] sm:text-xs text-[#758398] dark:text-slate-400 truncate">
                 Generate high-resolution verified scorecard and share on social media
               </p>
             </div>
@@ -436,14 +436,14 @@ Challenge me on the daily 7 PM All-India Live Exam!
             type="button"
             onClick={onClose}
             aria-label="Close share modal"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            className="p-2 min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl coc-clay-tile text-[#758398] hover:text-[#17324D] dark:hover:text-slate-200 transition-colors cursor-pointer shrink-0"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
         </div>
 
         {/* Content Body */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
+        <div className="flex-1 overflow-y-auto p-3.5 sm:p-6 space-y-3.5 sm:space-y-5">
           {/* Canvas Card Preview (Rendered from high-res canvas) */}
           <div className="relative rounded-xl overflow-hidden shadow-lg border border-slate-800 bg-slate-950">
             {/* Hidden Offscreen/Full-size Canvas */}
@@ -470,13 +470,13 @@ Challenge me on the daily 7 PM All-India Live Exam!
               <span className="text-[11px] text-slate-400 font-normal">One-click sharing</span>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5">
               {/* WhatsApp */}
               <a
                 href={shareUrls.whatsapp}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-[#25D366]/10 hover:bg-[#25D366]/20 text-[#25D366] dark:text-[#25D366] border border-[#25D366]/30 text-xs font-semibold transition-colors"
+                className="min-h-[40px] flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-[#25D366]/10 hover:bg-[#25D366]/20 text-[#25D366] dark:text-[#25D366] border border-[#25D366]/30 text-xs font-semibold transition-colors"
               >
                 <span>WhatsApp</span>
                 <ExternalLink className="w-3.5 h-3.5 opacity-70" />
@@ -487,7 +487,7 @@ Challenge me on the daily 7 PM All-India Live Exam!
                 href={shareUrls.twitter}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-black text-white dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-700 text-xs font-semibold transition-colors"
+                className="min-h-[40px] flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-slate-900 hover:bg-black text-white dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-700 text-xs font-semibold transition-colors"
               >
                 <span>X (Twitter)</span>
                 <ExternalLink className="w-3.5 h-3.5 opacity-70" />
@@ -498,7 +498,7 @@ Challenge me on the daily 7 PM All-India Live Exam!
                 href={shareUrls.linkedin}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-[#0077B5]/10 hover:bg-[#0077B5]/20 text-[#0077B5] dark:text-[#38BDF8] border border-[#0077B5]/30 text-xs font-semibold transition-colors"
+                className="min-h-[40px] flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-[#0077B5]/10 hover:bg-[#0077B5]/20 text-[#0077B5] dark:text-[#38BDF8] border border-[#0077B5]/30 text-xs font-semibold transition-colors"
               >
                 <span>LinkedIn</span>
                 <ExternalLink className="w-3.5 h-3.5 opacity-70" />
@@ -509,7 +509,7 @@ Challenge me on the daily 7 PM All-India Live Exam!
                 href={shareUrls.telegram}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-[#229ED9]/10 hover:bg-[#229ED9]/20 text-[#229ED9] dark:text-[#38BDF8] border border-[#229ED9]/30 text-xs font-semibold transition-colors"
+                className="min-h-[40px] flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-[#229ED9]/10 hover:bg-[#229ED9]/20 text-[#229ED9] dark:text-[#38BDF8] border border-[#229ED9]/30 text-xs font-semibold transition-colors"
               >
                 <span>Telegram</span>
                 <ExternalLink className="w-3.5 h-3.5 opacity-70" />
@@ -518,15 +518,15 @@ Challenge me on the daily 7 PM All-India Live Exam!
           </div>
 
           {/* Formatted Text Box */}
-          <div className="bg-slate-50 dark:bg-slate-800/60 rounded-xl p-3.5 border border-slate-200 dark:border-slate-800 text-xs space-y-2">
+          <div className="coc-clay-tile rounded-2xl p-3 sm:p-3.5 text-xs space-y-2">
             <div className="flex items-center justify-between">
-              <span className="font-semibold text-slate-700 dark:text-slate-300">
+              <span className="font-bold text-[#17324D] dark:text-slate-300">
                 Share Message Preview
               </span>
               <button
                 type="button"
                 onClick={handleCopyText}
-                className="flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white px-2.5 py-1 rounded-md bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 transition-colors shadow-2xs"
+                className="min-h-[34px] flex items-center gap-1.5 text-xs font-bold text-[#17324D] dark:text-slate-200 px-2.5 py-1 rounded-xl bg-white dark:bg-slate-700 border border-[#17324D]/10 dark:border-slate-600 transition-colors shadow-2xs cursor-pointer"
               >
                 {copiedText ? (
                   <>
@@ -535,33 +535,33 @@ Challenge me on the daily 7 PM All-India Live Exam!
                   </>
                 ) : (
                   <>
-                    <Copy className="w-3.5 h-3.5 text-slate-500" />
+                    <Copy className="w-3.5 h-3.5 text-[#758398]" />
                     <span>Copy Text</span>
                   </>
                 )}
               </button>
             </div>
-            <pre className="text-[11px] font-mono text-slate-600 dark:text-slate-300 whitespace-pre-wrap leading-relaxed select-all">
+            <pre className="text-[11px] font-mono text-[#253448] dark:text-slate-300 whitespace-pre-wrap leading-relaxed select-all">
               {shareText}
             </pre>
           </div>
         </div>
 
         {/* Modal Footer Actions */}
-        <div className="px-6 py-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/60 flex flex-wrap items-center justify-between gap-3">
-          <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-            <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
+        <div className="px-3.5 sm:px-6 py-3 sm:py-4 border-t border-[#17324D]/10 dark:border-slate-800 bg-white/50 dark:bg-slate-800/60 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+          <div className="text-[11px] text-[#758398] dark:text-slate-400 flex items-center gap-1.5">
+            <ShieldCheck className="w-4 h-4 text-[#2E8B57] dark:text-emerald-400 shrink-0" />
             <span>High-resolution 1200×675 PNG with anti-tamper watermark</span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             {typeof navigator !== 'undefined' && 'share' in navigator && (
               <button
                 type="button"
                 onClick={handleNativeShare}
-                className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors flex items-center gap-1.5"
+                className="flex-1 sm:flex-initial min-h-[40px] justify-center px-3.5 py-2 rounded-xl text-xs font-bold coc-clay-tile text-[#17324D] dark:text-slate-200 transition-colors flex items-center gap-1.5 cursor-pointer whitespace-normal sm:whitespace-nowrap text-center"
               >
-                <Share2 className="w-4 h-4" />
+                <Share2 className="w-4 h-4 shrink-0" />
                 <span>Share Via...</span>
               </button>
             )}
@@ -570,10 +570,10 @@ Challenge me on the daily 7 PM All-India Live Exam!
               type="button"
               onClick={handleDownloadImage}
               disabled={!dataUrl}
-              className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white dark:bg-emerald-600 dark:hover:bg-emerald-500 transition-colors shadow-xs flex items-center gap-2 cursor-pointer disabled:opacity-50"
+              className="flex-1 sm:flex-initial min-h-[40px] justify-center px-4 py-2 rounded-xl text-xs font-bold bg-[#17324D] hover:bg-[#23486d] text-white dark:bg-[#3978B9] dark:hover:bg-sky-500 coc-clay-lift transition-colors shadow-sm flex items-center gap-2 cursor-pointer disabled:opacity-50 whitespace-normal sm:whitespace-nowrap text-center"
             >
-              <Download className="w-4 h-4" />
-              <span>Download Scorecard PNG</span>
+              <Download className="w-4 h-4 shrink-0" />
+              <span>Download PNG</span>
             </button>
           </div>
         </div>

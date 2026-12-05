@@ -1,17 +1,13 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { Attempt, StudentProgressStats, UserProfile } from '../types';
 import type { SpeedPracticeSessionRecord, StudyPlanDay } from '../types/aiSystem';
-import { getStreakMilestone } from '../utils/streakMilestones';
-import { getTodayIsoDateIST } from '../utils/istTime';
 import { buildComprehensiveStudentAnalytics } from '../utils/studentAnalyticsEngine';
 import { getErrorBookEntries } from '../utils/errorBookStorage';
 import { SAMPLE_40_QUESTIONS } from '../data/mockExamData';
 import {
   build30DayRollingSeries,
-  build7DayStreakCalendar,
   calculateSkillTier,
   SKILL_TIERS_ORDER,
-  STREAK_MILESTONE_REWARDS,
 } from '../utils/gamification';
 import {
   ResponsiveContainer,
@@ -30,7 +26,6 @@ import {
   Target,
   Award,
   AlertTriangle,
-  Flame,
   BarChart3,
   ShieldCheck,
   CheckCircle2,
@@ -39,13 +34,9 @@ import {
   Minus,
   Plus,
   Check,
-  Snowflake,
   Trophy,
-  CalendarDays,
   Clock,
-  Gift,
   BookOpen,
-  Play,
 } from 'lucide-react';
 
 interface ProgressViewProps {
@@ -54,10 +45,7 @@ interface ProgressViewProps {
   attempts?: Attempt[];
   speedSessions?: SpeedPracticeSessionRecord[];
   todayTopic?: StudyPlanDay | null;
-  onLaunchPracticeTopic: (topic: string) => void;
   onUpdateDailyGoal?: (newGoal: number) => void;
-  onActivateStreakFreeze?: (targetIsoDate: string) => void;
-  onClaimMilestoneReward?: (milestoneDays: number) => void;
 }
 
 export const ProgressView: React.FC<ProgressViewProps> = ({
@@ -66,17 +54,10 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
   attempts: rawAttempts = [],
   speedSessions = [],
   todayTopic,
-  onLaunchPracticeTopic,
   onUpdateDailyGoal,
-  onActivateStreakFreeze,
-  onClaimMilestoneReward,
 }) => {
   const [activeChartMetric, setActiveChartMetric] = useState<'line' | 'area' | 'accuracy' | '30d_rolling'>('line');
   const [trendView, setTrendView] = useState<'weekly' | 'monthly'>('weekly');
-  const [freezeAnimDate, setFreezeAnimDate] = useState<string | null>(null);
-  const [freezeBannerMsg, setFreezeBannerMsg] = useState<string | null>(null);
-  const [milestoneAnimDays, setMilestoneAnimDays] = useState<number | null>(null);
-  const [milestoneBannerMsg, setMilestoneBannerMsg] = useState<string | null>(null);
 
   const comprehensive = useMemo(
     () =>
@@ -85,10 +66,10 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
         speedSessions,
         errorBook: getErrorBookEntries(user.uid || user.studentId),
         questionBank: SAMPLE_40_QUESTIONS,
-        currentStreak: stats.currentStreak,
+        currentStreak: 0,
         todayTopic,
       }),
-    [rawAttempts, speedSessions, user.uid, user.studentId, stats.currentStreak, todayTopic]
+    [rawAttempts, speedSessions, user.uid, user.studentId, todayTopic]
   );
 
   const userGoalKey = `coc_daily_goal_score_${user.uid || user.studentId || 'guest'}`;
@@ -153,38 +134,6 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
   }, [stats.overallAccuracy, stats.testsTaken, stats.averageScore]);
 
   const activeSkillTier = stats.skillTier || skillMeta.tier;
-
-  const todayIsoDate = getTodayIsoDateIST();
-  const streakCalendar = useMemo(
-    () => build7DayStreakCalendar(stats, todayIsoDate),
-    [stats, todayIsoDate]
-  );
-
-  // Pick default day eligible for Streak Freeze (prefer today if pending, else most recent missed day)
-  const freezeTargetDay = useMemo(() => {
-    const todayPending = streakCalendar.days.find((d) => d.status === 'pending_today');
-    if (todayPending) return todayPending;
-    return [...streakCalendar.days].reverse().find((d) => d.status === 'missed') || null;
-  }, [streakCalendar]);
-
-  const handleTriggerStreakFreeze = (dayDate: string, dayLabel: string) => {
-    if ((stats.streakFreezesAvailable ?? 0) <= 0) return;
-    onActivateStreakFreeze?.(dayDate);
-    setFreezeAnimDate(dayDate);
-    setFreezeBannerMsg(`Streak Freeze Shield activated for ${dayLabel}. Your streak stays protected!`);
-    setTimeout(() => {
-      setFreezeAnimDate((prev) => (prev === dayDate ? null : prev));
-    }, 2400);
-  };
-
-  const handleClaimMilestone = (days: number, title: string, rewardLabel: string) => {
-    onClaimMilestoneReward?.(days);
-    setMilestoneAnimDays(days);
-    setMilestoneBannerMsg(`${title} (${days}-Day Milestone) claimed: ${rewardLabel}!`);
-    setTimeout(() => {
-      setMilestoneAnimDays((prev) => (prev === days ? null : prev));
-    }, 2400);
-  };
 
   // Compute Growth & Consistency metrics over the last 10 attempts
   const analytics = useMemo(() => {
@@ -305,397 +254,69 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
   const goalHitRatePct = attempts.length > 0 ? Math.round((attemptsMeetingGoal / attempts.length) * 100) : 0;
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-6 space-y-5 text-slate-900 dark:text-slate-100 transition-colors">
+    <div className="max-w-4xl mx-auto px-0 sm:px-4 py-1.5 sm:py-5 space-y-3 sm:space-y-5 text-slate-900 dark:text-slate-100 transition-colors">
       {/* 1. Header Metric Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-xs">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-1">
-            <span className="text-[11px] font-semibold uppercase tracking-wider">Tests Taken</span>
-            <Target className="w-4 h-4 text-slate-400" />
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-3.5 animate-smooth-in">
+        <div className="coc-grad-blue coc-clay-card coc-clay-lift border border-white/75 dark:border-sky-800/40 rounded-[18px] sm:rounded-[24px] p-2.5 sm:p-4">
+          <div className="flex items-center justify-between gap-1 text-[#253448]/75 dark:text-slate-300 mb-1 sm:mb-1.5">
+            <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider">Tests Taken</span>
+            <span className="w-6 h-6 sm:w-8 sm:h-8 rounded-xl coc-clay-tile flex items-center justify-center shrink-0">
+              <Target className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#17324D] dark:text-sky-300" />
+            </span>
           </div>
-          <div className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
+          <div className="text-lg sm:text-2xl font-extrabold text-[#17324D] dark:text-white tabular-nums">
             {stats.testsTaken}
           </div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+          <div className="text-[10px] sm:text-[11px] text-[#253448]/80 dark:text-slate-300 font-medium mt-0.5 truncate">
             {stats.testsTaken === 0 ? 'Start your first exam' : 'Consecutive daily tests'}
           </div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-xs">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-1">
-            <span className="text-[11px] font-semibold uppercase tracking-wider">Overall Accuracy</span>
-            <Award className="w-4 h-4 text-slate-400" />
+        <div className="coc-grad-mint coc-clay-card coc-clay-lift border border-white/75 dark:border-emerald-800/40 rounded-[18px] sm:rounded-[24px] p-2.5 sm:p-4">
+          <div className="flex items-center justify-between gap-1 text-[#253448]/75 dark:text-slate-300 mb-1 sm:mb-1.5">
+            <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider">Overall Accuracy</span>
+            <span className="w-6 h-6 sm:w-8 sm:h-8 rounded-xl coc-clay-tile flex items-center justify-center shrink-0">
+              <Award className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-700 dark:text-emerald-300" />
+            </span>
           </div>
-          <div className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
+          <div className="text-lg sm:text-2xl font-extrabold text-[#17324D] dark:text-white tabular-nums">
             {stats.testsTaken === 0 ? '--' : `${stats.overallAccuracy}%`}
           </div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+          <div className="text-[10px] sm:text-[11px] text-[#253448]/80 dark:text-slate-300 font-medium mt-0.5 truncate">
             {stats.testsTaken === 0 ? 'Pending 1st attempt' : `Avg: ${stats.averageScore.toFixed(2)} marks`}
           </div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-xs">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-1">
-            <span className="text-[11px] font-semibold uppercase tracking-wider">Best Rank</span>
-            <TrendingUp className="w-4 h-4 text-slate-400" />
+        <div className="coc-grad-purple coc-clay-card coc-clay-lift border border-white/75 dark:border-indigo-800/40 rounded-[18px] sm:rounded-[24px] p-2.5 sm:p-4">
+          <div className="flex items-center justify-between gap-1 text-[#253448]/75 dark:text-slate-300 mb-1 sm:mb-1.5">
+            <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider">Best Rank</span>
+            <span className="w-6 h-6 sm:w-8 sm:h-8 rounded-xl coc-clay-tile flex items-center justify-center shrink-0">
+              <TrendingUp className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-indigo-700 dark:text-indigo-300" />
+            </span>
           </div>
-          <div className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
+          <div className="text-lg sm:text-2xl font-extrabold text-[#17324D] dark:text-white tabular-nums">
             {stats.testsTaken === 0 || stats.bestRank <= 0 ? '--' : `#${stats.bestRank}`}
           </div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+          <div className="text-[10px] sm:text-[11px] text-[#253448]/80 dark:text-slate-300 font-medium mt-0.5 truncate">
             {stats.testsTaken === 0
               ? 'All-India leaderboard'
               : stats.bestRank <= 0
-              ? `Practice Peak: ${stats.highestScore} marks`
+              ? `Peak Score: ${stats.highestScore} marks`
               : `High: ${stats.highestScore} marks`}
           </div>
         </div>
-
-        {(() => {
-          const milestone = getStreakMilestone(stats.currentStreak);
-          const freezes = stats.streakFreezesAvailable ?? 1;
-          return (
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-xs">
-              <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-1">
-                <span className="text-[11px] font-semibold uppercase tracking-wider">Streak &amp; Freezes</span>
-                <Flame className="w-4 h-4 text-amber-500" />
-              </div>
-              <div className="flex items-baseline gap-1.5 mt-0.5">
-                <span className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-amber-400 tabular-nums">
-                  {stats.currentStreak}d
-                </span>
-                <span className="text-xs font-bold text-orange-600 dark:text-amber-300 truncate">
-                  {milestone.title}
-                </span>
-              </div>
-              <div className="text-[11px] text-sky-700 dark:text-sky-400 font-semibold mt-0.5 flex items-center gap-1 tabular-nums">
-                <Snowflake className="w-3 h-3 shrink-0" />
-                <span>{freezes} Streak Freeze{freezes === 1 ? '' : 's'} · Best {stats.longestStreak ?? stats.currentStreak}d</span>
-              </div>
-            </div>
-          );
-        })()}
       </div>
 
-      {/* 1B. 7-Day Visual Streak Calendar Grid & Animated Milestone Rewards */}
-      <section
-        aria-label="7-Day Streak Calendar and Milestone Rewards"
-        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 shadow-xs space-y-5"
-      >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
-          <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-              <CalendarDays className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
-                <span>7-Day Attendance &amp; Streak Shield</span>
-                <span aria-hidden="true">·</span>
-                <span className="font-mono text-slate-600 dark:text-slate-300">
-                  {streakCalendar.completedDaysCount}/7 Active
-                </span>
-              </div>
-              <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
-                Weekly Streak History &amp; Milestone Rewards
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Complete at least one Micro-Challenge or 7:00 PM exam daily, or deploy a Streak Freeze to shield a day.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
-            <div className="px-3 py-1.5 rounded-lg bg-sky-50 dark:bg-sky-950/70 border border-sky-200 dark:border-sky-800 text-sky-800 dark:text-sky-300 text-xs font-mono font-bold flex items-center gap-1.5 tabular-nums">
-              <Snowflake className="w-3.5 h-3.5" />
-              <span>{stats.streakFreezesAvailable ?? 0} Available</span>
-            </div>
-
-            {freezeTargetDay && (stats.streakFreezesAvailable ?? 0) > 0 && onActivateStreakFreeze && (
-              <button
-                type="button"
-                onClick={() =>
-                  handleTriggerStreakFreeze(
-                    freezeTargetDay.date,
-                    `${freezeTargetDay.monthShort} ${freezeTargetDay.dayNum}`
-                  )
-                }
-                className="px-3.5 py-1.5 min-h-[34px] rounded-lg bg-sky-600 hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-400 text-white dark:text-slate-950 text-xs font-bold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer whitespace-nowrap"
-              >
-                <Snowflake className="w-3.5 h-3.5" />
-                <span>Activate Streak Freeze</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Live Activation / Celebration Alerts */}
-        {freezeBannerMsg && (
-          <div
-            role="status"
-            className="animate-freeze-reveal p-3 rounded-xl bg-sky-50 dark:bg-sky-950/70 border border-sky-300 dark:border-sky-700 text-xs text-sky-900 dark:text-sky-200 flex items-center justify-between gap-3"
-          >
-            <div className="flex items-center gap-2 font-semibold">
-              <Snowflake className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
-              <span>{freezeBannerMsg}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setFreezeBannerMsg(null)}
-              className="text-[11px] font-bold text-sky-700 dark:text-sky-300 hover:underline cursor-pointer shrink-0"
-            >
-              Dismiss
-            </button>
-          </div>
-        )}
-
-        {milestoneBannerMsg && (
-          <div
-            role="status"
-            className="animate-freeze-reveal p-3 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700 text-xs text-amber-950 dark:text-amber-200 flex items-center justify-between gap-3"
-          >
-            <div className="flex items-center gap-2 font-semibold">
-              <Gift className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-              <span>{milestoneBannerMsg}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setMilestoneBannerMsg(null)}
-              className="text-[11px] font-bold text-amber-800 dark:text-amber-300 hover:underline cursor-pointer shrink-0"
-            >
-              Dismiss
-            </button>
-          </div>
-        )}
-
-        {/* 7-Day Visual Calendar Grid */}
-        <div
-          role="list"
-          aria-label="Past 7 Days Streak Calendar"
-          className="grid grid-cols-7 gap-1.5 sm:gap-2.5"
-        >
-          {streakCalendar.days.map((day) => {
-            const isJustFrozen = freezeAnimDate === day.date;
-            const canClickFreeze =
-              (day.status === 'pending_today' || day.status === 'missed') &&
-              (stats.streakFreezesAvailable ?? 0) > 0 &&
-              Boolean(onActivateStreakFreeze);
-
-            const statusLabel =
-              day.status === 'completed'
-                ? `Completed (${day.testsCount} test${day.testsCount === 1 ? '' : 's'})`
-                : day.status === 'frozen'
-                ? 'Protected by Streak Freeze'
-                : day.status === 'pending_today'
-                ? 'Today (Pending)'
-                : day.status === 'missed'
-                ? 'Missed'
-                : 'Not Started';
-
-            const cellClasses =
-              day.status === 'completed'
-                ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200'
-                : day.status === 'frozen'
-                ? 'bg-sky-50 dark:bg-sky-950/75 border-sky-400 dark:border-sky-600 text-sky-900 dark:text-sky-200'
-                : day.status === 'pending_today'
-                ? 'bg-amber-50/70 dark:bg-amber-950/40 border-dashed border-amber-400 dark:border-amber-600 text-amber-900 dark:text-amber-200'
-                : day.status === 'missed'
-                ? 'bg-rose-50/70 dark:bg-rose-950/40 border-rose-200 dark:border-rose-900/70 text-rose-700 dark:text-rose-300'
-                : 'bg-slate-50/80 dark:bg-slate-800/40 border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-500';
-
-            const innerContent = (
-              <>
-                <span className="text-[10px] font-bold uppercase tracking-wider opacity-80">
-                  {day.dayShort}
-                </span>
-                <div
-                  className={`w-7 h-7 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center my-1 transition-transform ${
-                    day.status === 'completed'
-                      ? 'bg-emerald-500 text-white shadow-2xs'
-                      : day.status === 'frozen'
-                      ? 'bg-sky-500 text-white shadow-2xs'
-                      : day.status === 'pending_today'
-                      ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
-                      : day.status === 'missed'
-                      ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
-                      : 'bg-slate-200/70 dark:bg-slate-800 text-slate-400 dark:text-slate-500'
-                  }`}
-                >
-                  {day.status === 'completed' && <Flame className="w-4 h-4 fill-current" />}
-                  {day.status === 'frozen' && <Snowflake className="w-4 h-4" />}
-                  {day.status === 'pending_today' && <Clock className="w-3.5 h-3.5" />}
-                  {day.status === 'missed' && <Minus className="w-3.5 h-3.5" />}
-                  {day.status === 'inactive' && <span className="w-1.5 h-1.5 rounded-full bg-current" />}
-                </div>
-                <span className="text-[11px] sm:text-xs font-mono font-bold tabular-nums">
-                  {day.dayNum}
-                </span>
-                <span className="hidden sm:block text-[9px] font-semibold uppercase tracking-tight truncate max-w-full mt-0.5 opacity-85">
-                  {day.status === 'completed' && 'Done'}
-                  {day.status === 'frozen' && 'Frozen'}
-                  {day.status === 'pending_today' && 'Today'}
-                  {day.status === 'missed' && 'Missed'}
-                  {day.status === 'inactive' && '—'}
-                </span>
-                {day.isToday && (
-                  <span className="text-[9px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 sm:hidden">
-                    Now
-                  </span>
-                )}
-              </>
-            );
-
-            if (canClickFreeze) {
-              return (
-                <button
-                  key={day.date}
-                  type="button"
-                  role="listitem"
-                  onClick={() => handleTriggerStreakFreeze(day.date, `${day.monthShort} ${day.dayNum}`)}
-                  aria-label={`${day.monthShort} ${day.dayNum}: ${statusLabel}. Activate Streak Freeze`}
-                  title={`Click to protect ${day.monthShort} ${day.dayNum} with a Streak Freeze`}
-                  className={`relative p-2 sm:p-3 rounded-xl border flex flex-col items-center justify-between text-center transition-all hover:scale-[1.02] cursor-pointer ${cellClasses} ${
-                    isJustFrozen ? 'animate-freeze-burst ring-2 ring-sky-400' : ''
-                  }`}
-                >
-                  {innerContent}
-                </button>
-              );
-            }
-
-            return (
-              <div
-                key={day.date}
-                role="listitem"
-                aria-label={`${day.monthShort} ${day.dayNum}: ${statusLabel}`}
-                className={`relative p-2 sm:p-3 rounded-xl border flex flex-col items-center justify-between text-center transition-all ${cellClasses} ${
-                  isJustFrozen ? 'animate-freeze-burst ring-2 ring-sky-400' : ''
-                }`}
-              >
-                {innerContent}
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Legend & Next Milestone Progress Bar */}
-        <div className="bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex items-center gap-3 sm:gap-4 flex-wrap text-[11px] text-slate-600 dark:text-slate-300">
-              <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500" />
-                <span>Completed</span>
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-sm bg-sky-500" />
-                <span>Freeze Shield</span>
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-sm border border-dashed border-amber-500 bg-amber-500/20" />
-                <span>Today Pending</span>
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-sm bg-rose-400/50" />
-                <span>Missed</span>
-              </span>
-            </div>
-
-            <div className="text-[11px] font-semibold text-slate-700 dark:text-slate-200 font-mono tabular-nums">
-              Next Reward ({streakCalendar.nextMilestone.days}d · {streakCalendar.nextMilestone.title}):{' '}
-              <span className="text-amber-700 dark:text-amber-400 font-bold">
-                {stats.currentStreak}/{streakCalendar.nextMilestone.days}d
-              </span>
-            </div>
-          </div>
-
-          <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
-            <div
-              className="h-full rounded-full bg-linear-to-r from-amber-500 via-orange-500 to-emerald-500 transition-all duration-700"
-              style={{ width: `${Math.max(4, streakCalendar.progressToNextMilestonePct)}%` }}
-            />
-          </div>
-        </div>
-
-        {/* Milestone Rewards Cards with Claim & Unlock Animations */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-          {STREAK_MILESTONE_REWARDS.map((reward) => {
-            const bestReached = Math.max(stats.currentStreak, stats.longestStreak ?? 0);
-            const isUnlocked = bestReached >= reward.days;
-            const isClaimed = (stats.claimedMilestones || []).includes(reward.days);
-            const isCelebrating = milestoneAnimDays === reward.days;
-
-            return (
-              <div
-                key={reward.days}
-                className={`relative overflow-hidden p-3.5 rounded-xl border text-xs flex flex-col justify-between gap-2.5 transition-all ${
-                  isCelebrating
-                    ? 'animate-milestone-pop bg-amber-50 dark:bg-amber-950/70 border-amber-400 dark:border-amber-500 text-amber-950 dark:text-amber-100 ring-2 ring-amber-400/60'
-                    : isUnlocked
-                    ? 'bg-emerald-50/70 dark:bg-emerald-950/45 border-emerald-300 dark:border-emerald-700 text-slate-900 dark:text-white'
-                    : 'bg-slate-50/70 dark:bg-slate-800/40 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400'
-                }`}
-              >
-                {(isCelebrating || (isUnlocked && !isClaimed)) && (
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-linear-to-r from-transparent via-amber-300/25 to-transparent animate-milestone-sweep"
-                  />
-                )}
-
-                <div className="space-y-1 relative z-10">
-                  <div className="flex items-center justify-between gap-1.5">
-                    <span className="font-mono font-bold text-[11px] uppercase tracking-wider text-amber-700 dark:text-amber-400">
-                      {reward.days}-Day Streak
-                    </span>
-                    <span
-                      className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
-                        isClaimed
-                          ? 'bg-emerald-600 text-white'
-                          : isUnlocked
-                          ? 'bg-amber-500 text-slate-950'
-                          : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
-                      }`}
-                    >
-                      {isClaimed ? 'CLAIMED' : isUnlocked ? 'UNLOCKED' : 'LOCKED'}
-                    </span>
-                  </div>
-                  <div className="font-bold text-sm text-slate-900 dark:text-white">
-                    {reward.title}
-                  </div>
-                  <div className="text-[11px] opacity-90">{reward.rewardLabel}</div>
-                </div>
-
-                {isUnlocked && !isClaimed && onClaimMilestoneReward ? (
-                  <button
-                    type="button"
-                    onClick={() => handleClaimMilestone(reward.days, reward.title, reward.rewardLabel)}
-                    className="relative z-10 w-full py-1.5 px-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] flex items-center justify-center gap-1 transition-colors cursor-pointer"
-                  >
-                    <Gift className="w-3.5 h-3.5" />
-                    <span>Claim Reward</span>
-                  </button>
-                ) : (
-                  <div className="relative z-10 text-[10px] font-medium opacity-75">
-                    {isClaimed
-                      ? 'Reward added to profile'
-                      : `${Math.max(0, reward.days - bestReached)} more active day(s)`}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
       {/* 2. Highlight Cards: Score Consistency & Growth Rate */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-4">
         {/* Score Consistency Box */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-xs flex flex-col justify-between space-y-3">
-          <div className="flex items-start justify-between">
+        <div className="bg-white/95 dark:bg-slate-900/95 border border-white/80 dark:border-slate-800 rounded-[20px] sm:rounded-[26px] coc-clay-card coc-clay-lift p-3 sm:p-5 flex flex-col justify-between space-y-2.5 sm:space-y-3">
+          <div className="flex items-start justify-between gap-2">
             <div className="space-y-1">
-              <div className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+              <div className="text-xs font-bold text-[#758398] dark:text-slate-400 uppercase tracking-wider">
                 Score Consistency
               </div>
-              <h3 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <h3 className="text-lg sm:text-xl font-extrabold text-[#17324D] dark:text-white flex flex-wrap items-center gap-2">
                 <span>
                   {attempts.length === 0 ? '--% Stability' : `${analytics.consistencyRating}% Stability`}
                 </span>
@@ -706,72 +327,72 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
                 )}
               </h3>
             </div>
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-100 dark:border-emerald-800 flex items-center justify-center text-emerald-700 dark:text-emerald-400 shrink-0">
-              <ShieldCheck className="w-5 h-5" />
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl coc-grad-mint coc-clay-tile flex items-center justify-center text-emerald-700 dark:text-emerald-300 shrink-0">
+              <ShieldCheck className="w-4.5 h-4.5 sm:w-5 sm:h-5" />
             </div>
           </div>
 
-          <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+          <p className="text-xs text-[#253448]/85 dark:text-slate-300 leading-relaxed">
             {attempts.length > 0 ? (
               <>
-                Minimal score variance (<span className="font-mono font-semibold text-slate-800 dark:text-slate-200">±{analytics.stdDev} marks</span> std dev) over the last {attempts.length} attempt(s) under the 10-second per-question timer constraint.
+                Minimal score variance (<span className="font-mono font-semibold text-[#17324D] dark:text-slate-200">±{analytics.stdDev} marks</span> std dev) over the last {attempts.length} attempt(s) under the 10-second per-question timer constraint.
               </>
             ) : (
               'Write your first speed drill or 7:00 PM test to measure stability across the 10-second timer constraint.'
             )}
           </p>
 
-          <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
-            <span className="text-slate-500 dark:text-slate-400">Attempts Above Peer Avg:</span>
-            <span className="font-bold text-slate-900 dark:text-white tabular-nums font-mono">
+          <div className="pt-2.5 border-t border-slate-200/70 dark:border-slate-800 flex items-center justify-between text-xs">
+            <span className="text-[#758398] dark:text-slate-400">Attempts Above Peer Avg:</span>
+            <span className="font-bold text-[#17324D] dark:text-white tabular-nums font-mono">
               {analytics.daysAboveAverage} / {attempts.length} Attempts
             </span>
           </div>
         </div>
 
         {/* 10-Attempt Growth Box */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-xs flex flex-col justify-between space-y-3">
-          <div className="flex items-start justify-between">
+        <div className="bg-white/95 dark:bg-slate-900/95 border border-white/80 dark:border-slate-800 rounded-[20px] sm:rounded-[26px] coc-clay-card coc-clay-lift p-3 sm:p-5 flex flex-col justify-between space-y-2.5 sm:space-y-3">
+          <div className="flex items-start justify-between gap-2">
             <div className="space-y-1">
               <div className="flex items-center gap-2">
                 <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                <span className="text-xs font-bold text-[#758398] dark:text-slate-400 uppercase tracking-wider">
                   10-Attempt Score Growth
                 </span>
               </div>
-              <h3 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <h3 className="text-xl font-extrabold text-[#17324D] dark:text-white flex flex-wrap items-center gap-2">
                 <span className="text-emerald-700 dark:text-emerald-400">
                   {attempts.length > 0 ? `${analytics.growthPct >= 0 ? '+' : ''}${analytics.growthPct}%` : '--'}
                 </span>
-                <span className="text-[11px] font-mono text-slate-600 dark:text-slate-400 font-normal">
+                <span className="text-[11px] font-mono text-[#758398] dark:text-slate-400 font-normal">
                   ({analytics.growthMarks >= 0 ? `+${analytics.growthMarks}` : analytics.growthMarks} marks)
                 </span>
               </h3>
             </div>
-            <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-100 dark:border-amber-800 flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
+            <div className="w-10 h-10 rounded-xl coc-grad-yellow coc-clay-tile flex items-center justify-center text-amber-700 dark:text-amber-300 shrink-0">
               <ArrowUpRight className="w-5 h-5" />
             </div>
           </div>
 
           {attempts.length > 0 ? (
-            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-              Progressed from <span className="font-mono font-bold text-slate-800 dark:text-slate-200">{attempts[0]?.score ?? 0}</span> on {attempts[0]?.testDate} to <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">{attempts[attempts.length - 1]?.score ?? 0}</span> on {attempts[attempts.length - 1]?.testDate}.{' '}
+            <p className="text-xs text-[#253448]/85 dark:text-slate-300 leading-relaxed">
+              Progressed from <span className="font-mono font-bold text-[#17324D] dark:text-slate-200">{attempts[0]?.score ?? 0}</span> on {attempts[0]?.testDate} to <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">{attempts[attempts.length - 1]?.score ?? 0}</span> on {attempts[attempts.length - 1]?.testDate}.{' '}
               {(attempts[attempts.length - 1]?.rank || stats.bestRank) > 0 ? (
                 <>
-                  Rank ascended to <span className="font-semibold text-slate-900 dark:text-white">#{attempts[attempts.length - 1]?.rank || stats.bestRank}</span>.
+                  Rank ascended to <span className="font-semibold text-[#17324D] dark:text-white">#{attempts[attempts.length - 1]?.rank || stats.bestRank}</span>.
                 </>
               ) : (
                 'Official All-India rank unlocks after your first 7:00 PM IST daily exam.'
               )}
             </p>
           ) : (
-            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+            <p className="text-xs text-[#253448]/85 dark:text-slate-400 leading-relaxed">
               Complete your first test to establish your baseline score and begin tracking your growth velocity.
             </p>
           )}
 
-          <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
-            <span className="text-slate-500 dark:text-slate-400">Growth Velocity:</span>
+          <div className="pt-2.5 border-t border-slate-200/70 dark:border-slate-800 flex items-center justify-between text-xs">
+            <span className="text-[#758398] dark:text-slate-400">Growth Velocity:</span>
             <span className="font-bold text-emerald-700 dark:text-emerald-400 tabular-nums font-mono">
               {attempts.length > 0 ? `+${(analytics.growthMarks / Math.max(1, attempts.length)).toFixed(2)} marks / test` : '-- marks / test'}
             </span>
@@ -779,34 +400,29 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
         </div>
       </div>
 
-      {/* 2B. Skill Tier Ladder, Streak Freeze Protection & Earned Badges */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3.5">
-          <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-400 flex items-center justify-center shrink-0">
-              <Trophy className="w-5 h-5" />
+      {/* 2B. Skill Tier Ladder & Earned Badges */}
+      <div className="bg-white/95 dark:bg-slate-900/95 border border-white/80 dark:border-slate-800 rounded-[20px] sm:rounded-[26px] coc-clay-card p-3 sm:p-6 space-y-3 sm:space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 border-b border-slate-200/70 dark:border-slate-800 pb-3">
+          <div className="flex items-start gap-2.5 sm:gap-3">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl coc-grad-purple coc-clay-tile text-indigo-700 dark:text-indigo-300 flex items-center justify-center shrink-0">
+              <Trophy className="w-4.5 h-4.5 sm:w-5 sm:h-5" />
             </div>
             <div>
-              <div className="text-[11px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-400">
+              <div className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-400">
                 Tiered Competition Ladder · {stats.xpPoints ?? 0} XP
               </div>
-              <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
+              <h3 className="text-sm sm:text-lg font-extrabold text-[#17324D] dark:text-white">
                 Current Bracket: {activeSkillTier} Tier
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-[#758398] dark:text-slate-400 mt-0.5">
                 {skillMeta.summary}
               </p>
             </div>
           </div>
-
-          <div className="flex items-center gap-2 text-xs font-mono font-bold text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 px-3 py-1.5 rounded-lg shrink-0 self-start sm:self-auto">
-            <Snowflake className="w-3.5 h-3.5" />
-            <span>{stats.streakFreezesAvailable ?? 1} Freeze Shield · {stats.streakFreezesUsed ?? 0} Used</span>
-          </div>
         </div>
 
         {/* 4-Step Skill Bracket Ladder */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5">
           {SKILL_TIERS_ORDER.map((tier, idx) => {
             const currentIdx = SKILL_TIERS_ORDER.indexOf(activeSkillTier);
             const isCurrent = tier === activeSkillTier;
@@ -814,17 +430,17 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
             return (
               <div
                 key={tier}
-                className={`p-3 rounded-xl border text-xs transition-colors ${
+                className={`p-2.5 sm:p-3 rounded-2xl border text-xs transition-colors ${
                   isCurrent
-                    ? 'bg-slate-900 dark:bg-emerald-600 text-white border-slate-900 dark:border-emerald-500 shadow-xs'
+                    ? 'bg-[#17324D] dark:bg-[#3978B9] text-white border-[#17324D] dark:border-sky-400 coc-clay-card'
                     : isUnlocked
-                    ? 'bg-emerald-50/60 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
-                    : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400'
+                    ? 'coc-grad-mint border-white/75 dark:border-emerald-800 text-[#17324D] dark:text-emerald-200'
+                    : 'coc-clay-tile text-[#758398] dark:text-slate-400'
                 }`}
               >
-                <div className="font-bold flex items-center justify-between">
-                  <span>{tier}</span>
-                  <span className="text-[10px] font-mono">
+                <div className="font-bold flex items-center justify-between gap-1">
+                  <span className="truncate">{tier}</span>
+                  <span className="text-[9px] sm:text-[10px] font-mono shrink-0">
                     {isCurrent ? 'ACTIVE' : isUnlocked ? 'CLEARED' : 'LOCKED'}
                   </span>
                 </div>
@@ -840,28 +456,25 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
-          <div className="text-slate-600 dark:text-slate-300">
+          <div className="text-[#253448]/85 dark:text-slate-300">
             Progress to {skillMeta.nextTier || 'Peak Mastery'}:{' '}
-            <strong className="font-mono text-slate-900 dark:text-white">{skillMeta.progressToNextPct}%</strong>
+            <strong className="font-mono text-[#17324D] dark:text-white">{skillMeta.progressToNextPct}%</strong>
             {stats.badges && stats.badges.length > 0 && (
               <span className="ml-3 text-amber-700 dark:text-amber-400 font-semibold">
                 · Badges: {stats.badges.join(', ')}
               </span>
             )}
           </div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400">
-            Every 7-day streak earns +1 Streak Freeze (max 5)
-          </div>
         </div>
       </div>
 
 
       {/* 3. Daily Goal Target-Setting & Progress Feature */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 shadow-xs space-y-5">
+      <div className="bg-white/95 dark:bg-slate-900/95 border border-white/80 dark:border-slate-800 rounded-[20px] sm:rounded-[26px] coc-clay-card p-3 sm:p-6 space-y-3 sm:space-y-5">
         {/* Top Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 border-b border-slate-200/70 dark:border-slate-800 pb-3 sm:pb-4">
           <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 mt-0.5">
+            <div className="w-10 h-10 rounded-xl coc-grad-yellow coc-clay-tile text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0 mt-0.5">
               <Target className="w-5 h-5" />
             </div>
             <div>
@@ -896,7 +509,7 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
         </div>
 
         {/* Visual Progress Bar to Target */}
-        <div className="space-y-2 bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 rounded-xl p-4">
+        <div className="space-y-2 bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 rounded-xl p-3 sm:p-4">
           <div className="flex flex-wrap items-center justify-between text-xs gap-2">
             <div className="flex items-center gap-2">
               <span className="text-slate-500 dark:text-slate-400">Latest Attempt Score:</span>
@@ -960,7 +573,7 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
                   key={preset.score}
                   type="button"
                   onClick={() => handleSetDailyGoal(preset.score)}
-                  className={`flex-1 min-w-[100px] p-2 rounded-xl text-left border transition-all cursor-pointer ${
+                  className={`flex-1 min-w-[80px] p-2 rounded-xl text-left border transition-all cursor-pointer ${
                     isSelected
                       ? 'border-amber-400 dark:border-amber-500 bg-amber-50/80 dark:bg-amber-950/60 shadow-2xs ring-1 ring-amber-400'
                       : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/60'
@@ -989,7 +602,7 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
                   type="button"
                   onClick={() => handleSetDailyGoal(dailyGoal - 0.5)}
                   disabled={dailyGoal <= 5}
-                  className="p-1.5 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40 transition-colors cursor-pointer"
+                  className="min-h-[40px] min-w-[40px] px-2.5 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40 transition-colors cursor-pointer flex items-center justify-center"
                   title="Decrease target by 0.5 marks"
                 >
                   <Minus className="w-3.5 h-3.5" />
@@ -1006,14 +619,14 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
                     const parsed = parseFloat(customGoalInput);
                     if (!isNaN(parsed)) handleSetDailyGoal(parsed);
                   }}
-                  className="w-16 text-center font-mono font-bold text-sm text-slate-900 dark:text-white bg-transparent border-x border-slate-200 dark:border-slate-700 py-1 focus:outline-none"
+                  className="w-16 min-h-[40px] text-center font-mono font-bold text-sm text-slate-900 dark:text-white bg-transparent border-x border-slate-200 dark:border-slate-700 py-1 focus:outline-none"
                 />
 
                 <button
                   type="button"
                   onClick={() => handleSetDailyGoal(dailyGoal + 0.5)}
                   disabled={dailyGoal >= 30}
-                  className="p-1.5 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40 transition-colors cursor-pointer"
+                  className="min-h-[40px] min-w-[40px] px-2.5 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40 transition-colors cursor-pointer flex items-center justify-center"
                   title="Increase target by 0.5 marks"
                 >
                   <Plus className="w-3.5 h-3.5" />
@@ -1035,19 +648,19 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
       </div>
 
       {/* 4. Recharts Interactive Score Progression & 30-Day Rolling Accuracy/Speed */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-xs space-y-4">
+      <div className="bg-white/95 dark:bg-slate-900/95 border border-white/80 dark:border-slate-800 rounded-[20px] sm:rounded-[26px] coc-clay-card p-3 sm:p-5 space-y-3 sm:space-y-4">
         {/* Chart Header & Controls */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200/70 dark:border-slate-800 pb-3">
           <div>
-            <h3 className="font-bold text-slate-900 dark:text-white text-sm flex items-center gap-2">
-              <TrendingUp className="w-4 h-4 text-slate-700 dark:text-amber-400" />
+            <h3 className="font-extrabold text-[#17324D] dark:text-white text-sm flex items-center gap-2">
+              <TrendingUp className="w-4 h-4 text-[#3978B9] dark:text-amber-400" />
               <span>
                 {activeChartMetric === '30d_rolling'
                   ? '30-Day Rolling Accuracy & Speed Window'
                   : 'Score Progression & Trend Line (Last 10 Attempts)'}
               </span>
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-xs text-[#758398] dark:text-slate-400 mt-0.5">
               {activeChartMetric === '30d_rolling'
                 ? 'Tracks accuracy percentage and average response speed (sec/question) over your 30-day rolling window.'
                 : 'Interactive visualization rendering your score progression, consistency curve, and peer benchmarks.'}
@@ -1058,17 +671,17 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
           <div
             role="tablist"
             aria-label="Analytics Chart View"
-            className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-lg text-xs overflow-x-auto max-w-full"
+            className="flex items-center gap-1 coc-clay-tile p-1 rounded-2xl text-xs overflow-x-auto max-w-full"
           >
             <button
               type="button"
               role="tab"
               aria-selected={activeChartMetric === 'line'}
               onClick={() => setActiveChartMetric('line')}
-              className={`px-3 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`px-3 py-1.5 rounded-xl font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 activeChartMetric === 'line'
-                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-bold shadow-2xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-[#17324D] dark:bg-[#3978B9] text-white shadow-xs'
+                  : 'text-[#758398] dark:text-slate-400 hover:text-[#17324D] dark:hover:text-white'
               }`}
             >
               Trend Line
@@ -1078,10 +691,10 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
               role="tab"
               aria-selected={activeChartMetric === 'area'}
               onClick={() => setActiveChartMetric('area')}
-              className={`px-3 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`px-3 py-1.5 rounded-xl font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 activeChartMetric === 'area'
-                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-bold shadow-2xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-[#17324D] dark:bg-[#3978B9] text-white shadow-xs'
+                  : 'text-[#758398] dark:text-slate-400 hover:text-[#17324D] dark:hover:text-white'
               }`}
             >
               Area Fill
@@ -1091,10 +704,10 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
               role="tab"
               aria-selected={activeChartMetric === 'accuracy'}
               onClick={() => setActiveChartMetric('accuracy')}
-              className={`px-3 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`px-3 py-1.5 rounded-xl font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 activeChartMetric === 'accuracy'
-                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-bold shadow-2xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-[#17324D] dark:bg-[#3978B9] text-white shadow-xs'
+                  : 'text-[#758398] dark:text-slate-400 hover:text-[#17324D] dark:hover:text-white'
               }`}
             >
               Accuracy (%) &amp; Rank
@@ -1104,10 +717,10 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
               role="tab"
               aria-selected={activeChartMetric === '30d_rolling'}
               onClick={() => setActiveChartMetric('30d_rolling')}
-              className={`px-3 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`px-3 py-1.5 rounded-xl font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 activeChartMetric === '30d_rolling'
-                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-bold shadow-2xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-[#17324D] dark:bg-[#3978B9] text-white shadow-xs'
+                  : 'text-[#758398] dark:text-slate-400 hover:text-[#17324D] dark:hover:text-white'
               }`}
             >
               30-Day Accuracy &amp; Speed
@@ -1161,7 +774,7 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
 
         {/* Recharts Chart Component */}
         {(activeChartMetric === '30d_rolling' ? rolling30Data.length === 0 : chartData.length === 0) ? (
-          <div className="h-64 flex flex-col items-center justify-center text-center p-6 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
+          <div className="h-52 sm:h-64 flex flex-col items-center justify-center text-center p-4 sm:p-6 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
             <BarChart3 className="w-8 h-8 text-slate-400 dark:text-slate-500 mb-2" />
             <div className="font-bold text-sm text-slate-800 dark:text-slate-200">
               {activeChartMetric === '30d_rolling'
@@ -1175,7 +788,7 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
             </p>
           </div>
         ) : (
-          <div className="w-full h-72 pt-2">
+          <div className="w-full h-56 sm:h-72 pt-2">
             <ResponsiveContainer width="100%" height="100%">
               {activeChartMetric === '30d_rolling' ? (
                 <LineChart data={rolling30Data} margin={{ top: 12, right: 12, left: -12, bottom: 5 }}>
@@ -1446,14 +1059,14 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
 
         {/* 10-Attempt Performance Matrix Mini-Cards */}
         {attempts.length > 0 && (
-          <div className="grid grid-cols-2 sm:grid-cols-5 md:grid-cols-10 gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+          <div className="grid grid-cols-2 min-[360px]:grid-cols-5 md:grid-cols-10 gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
             {attempts.map((att, i) => {
               const isLatest = i === attempts.length - 1;
               const isHighest = att.score === analytics.highestScore;
               return (
                 <div
                   key={`${att.testDate}-${att.testTitle}-${i}`}
-                  className={`p-2.5 rounded-lg border text-center transition-all ${
+                  className={`p-2 sm:p-2.5 rounded-lg border text-center transition-all ${
                     isLatest
                       ? 'bg-slate-900 dark:bg-slate-800 text-white border-slate-900 dark:border-slate-700 shadow-xs'
                       : isHighest
@@ -1462,21 +1075,21 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
                   }`}
                 >
                   <div
-                    className={`text-[10px] font-semibold uppercase tracking-wider ${
+                    className={`text-[10px] font-semibold uppercase tracking-wider truncate ${
                       isLatest ? 'text-slate-300' : 'text-slate-500 dark:text-slate-400'
                     }`}
                   >
                     {att.testDate}
                   </div>
                   <div
-                    className={`text-base font-bold font-mono mt-0.5 tabular-nums ${
+                    className={`text-sm sm:text-base font-bold font-mono mt-0.5 tabular-nums ${
                       isLatest ? 'text-white' : 'text-slate-900 dark:text-white'
                     }`}
                   >
                     {att.score}
                   </div>
                   <div
-                    className={`text-[10px] font-medium mt-0.5 ${
+                    className={`text-[10px] font-medium mt-0.5 truncate ${
                       isLatest
                         ? 'text-emerald-300'
                         : isHighest
@@ -1494,20 +1107,20 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
       </div>
 
       {/* 4. Critical Insight: Negative Marking Diagnostic */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-slate-900 dark:text-slate-100">
-        <div className="flex items-start gap-3">
-          <div className="w-9 h-9 rounded-lg bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 flex items-center justify-center text-rose-700 dark:text-rose-400 shrink-0">
-            <AlertTriangle className="w-4 h-4" />
+      <div className="coc-grad-pink coc-clay-card rounded-[20px] sm:rounded-[26px] border border-white/75 dark:border-rose-900/50 p-3 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4 text-[#253448] dark:text-slate-100">
+        <div className="flex items-start gap-2.5 sm:gap-3">
+          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl coc-clay-tile flex items-center justify-center text-rose-700 dark:text-rose-400 shrink-0">
+            <AlertTriangle className="w-4.5 h-4.5" />
           </div>
           <div>
-            <h3 className="font-bold text-slate-900 dark:text-white text-sm flex flex-wrap items-center gap-1.5">
+            <h3 className="font-extrabold text-[#17324D] dark:text-white text-sm flex flex-wrap items-center gap-1.5">
               <span>Negative Marking Penalty Diagnostic</span>
-              <span className="text-slate-400 dark:text-slate-500 font-normal" aria-hidden="true">·</span>
-              <span className="text-xs font-semibold text-rose-700 dark:text-rose-400">
+              <span className="text-[#758398] dark:text-slate-500 font-normal" aria-hidden="true">·</span>
+              <span className="text-xs font-bold text-rose-700 dark:text-rose-400">
                 High Impact
               </span>
             </h3>
-            <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5 leading-relaxed max-w-xl">
+            <p className="text-xs text-[#253448]/85 dark:text-slate-300 mt-0.5 leading-relaxed max-w-xl">
               You have forfeited a cumulative{' '}
               <strong className="text-rose-700 dark:text-rose-400 font-mono font-bold">
                 -{stats.marksLostToNegatives.toFixed(2)} marks
@@ -1518,39 +1131,39 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
           </div>
         </div>
 
-        <div className="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-lg p-3 text-center shrink-0 w-full sm:w-auto">
-          <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Impulsive Mistakes (&lt;2s)</div>
-          <div className="text-xl font-bold text-slate-900 dark:text-white mt-0.5 tabular-nums">
+        <div className="coc-clay-tile rounded-2xl p-2.5 sm:p-3.5 text-center shrink-0 w-full sm:w-auto">
+          <div className="text-[11px] text-[#758398] dark:text-slate-400 font-semibold">Impulsive Mistakes (&lt;2s)</div>
+          <div className="text-lg sm:text-xl font-extrabold text-[#17324D] dark:text-white mt-0.5 tabular-nums">
             {stats.rapidMistakesCount} Questions
           </div>
-          <div className="text-[10px] text-slate-400 dark:text-slate-500">Answered &lt;2s incorrectly</div>
+          <div className="text-[10px] text-[#758398] dark:text-slate-400">Answered &lt;2s incorrectly</div>
         </div>
       </div>
 
       {/* 5. Subject Strength & Speed Breakdown */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-xs space-y-4 text-slate-900 dark:text-slate-100">
-        <h3 className="font-bold text-slate-900 dark:text-white text-sm flex items-center gap-2">
-          <BarChart3 className="w-4 h-4 text-slate-700 dark:text-slate-300" />
-          <span>Subject Mastery & Speed Analysis</span>
+      <div className="bg-white/95 dark:bg-slate-900/95 border border-white/80 dark:border-slate-800 rounded-[20px] sm:rounded-[26px] coc-clay-card p-3 sm:p-5 space-y-3 sm:space-y-4 text-[#253448] dark:text-slate-100">
+        <h3 className="font-extrabold text-[#17324D] dark:text-white text-sm flex items-center gap-2">
+          <BarChart3 className="w-4 h-4 text-[#3978B9] dark:text-sky-400" />
+          <span>Subject Mastery &amp; Speed Analysis</span>
         </h3>
 
-        <div className="space-y-3.5">
+        <div className="space-y-2.5 sm:space-y-3.5">
           {stats.subjectPerformance.map((subj) => (
             <div key={subj.subject} className="space-y-1.5">
-              <div className="flex items-center justify-between text-xs font-semibold">
-                <span className="text-slate-800 dark:text-slate-200">{subj.subject}</span>
+              <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs font-semibold">
+                <span className="text-[#17324D] dark:text-slate-200">{subj.subject}</span>
                 <div className="flex items-center gap-3">
-                  <span className="text-slate-500 dark:text-slate-400 font-normal">
+                  <span className="text-[#758398] dark:text-slate-400 font-normal">
                     {subj.avgTimePerQuestion}s avg/Q
                   </span>
-                  <span className="font-bold text-slate-900 dark:text-white tabular-nums">
+                  <span className="font-bold text-[#17324D] dark:text-white tabular-nums">
                     {subj.accuracy}% Accuracy
                   </span>
                 </div>
               </div>
-              <div className="w-full bg-slate-100 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
+              <div className="w-full bg-slate-100 dark:bg-slate-800 h-2.5 rounded-full overflow-hidden">
                 <div
-                  className="h-full rounded-full bg-slate-800 dark:bg-indigo-500 transition-all duration-300"
+                  className="h-full rounded-full bg-linear-to-r from-[#17324D] to-[#3978B9] dark:from-sky-500 dark:to-indigo-400 transition-all duration-300"
                   style={{ width: `${subj.accuracy}%` }}
                 />
               </div>
@@ -1562,14 +1175,14 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
       {/* 6. Comprehensive Topic Mastery, Weekly/Monthly Trends & AI Recommendations */}
       <section
         aria-label="Comprehensive Syllabus Mastery and Trends"
-        className="scroll-mt-20 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 shadow-xs space-y-5 text-slate-900 dark:text-slate-100"
+        className="scroll-mt-20 bg-white/95 dark:bg-slate-900/95 border border-white/80 dark:border-slate-800 rounded-[20px] sm:rounded-[26px] coc-clay-card p-3 sm:p-6 space-y-3.5 sm:space-y-5 text-[#253448] dark:text-slate-100"
       >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 border-b border-slate-200/70 dark:border-slate-800 pb-3 sm:pb-4">
           <div className="space-y-1">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-[#3978B9] dark:text-sky-400">
               Comprehensive Syllabus &amp; Trend Intelligence · {speedSessions.length} Drill Session(s)
             </div>
-            <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
+            <h3 className="text-base sm:text-lg font-extrabold text-[#17324D] dark:text-white">
               Topic-Wise Mastery, Consistency Score &amp; Trends
             </h3>
           </div>
@@ -1577,17 +1190,17 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
           <div
             role="tablist"
             aria-label="Trend Granularity"
-            className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 self-start sm:self-auto"
+            className="inline-flex flex-wrap items-center gap-1 p-1 rounded-2xl coc-clay-tile self-start sm:self-auto max-w-full"
           >
             <button
               type="button"
               role="tab"
               aria-selected={trendView === 'weekly'}
               onClick={() => setTrendView('weekly')}
-              className={`px-3 py-1 rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap ${
+              className={`px-3 py-1.5 min-h-[36px] rounded-xl text-xs font-bold cursor-pointer whitespace-nowrap transition-colors ${
                 trendView === 'weekly'
-                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-[#17324D] dark:bg-[#3978B9] text-white shadow-xs'
+                  : 'text-[#758398] dark:text-slate-400 hover:text-[#17324D] dark:hover:text-white'
               }`}
             >
               Weekly Trends
@@ -1597,10 +1210,10 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
               role="tab"
               aria-selected={trendView === 'monthly'}
               onClick={() => setTrendView('monthly')}
-              className={`px-3 py-1 rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap ${
+              className={`px-3 py-1.5 min-h-[36px] rounded-xl text-xs font-bold cursor-pointer whitespace-nowrap transition-colors ${
                 trendView === 'monthly'
-                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-[#17324D] dark:bg-[#3978B9] text-white shadow-xs'
+                  : 'text-[#758398] dark:text-slate-400 hover:text-[#17324D] dark:hover:text-white'
               }`}
             >
               Monthly Trends
@@ -1609,27 +1222,27 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
         </div>
 
         {/* 4 Summary Metrics */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-          <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 text-xs">
+          <div className="p-2.5 sm:p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50">
+            <div className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Consistency Score
             </div>
-            <div className="text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-white mt-0.5">
+            <div className="text-lg sm:text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-white mt-0.5">
               {comprehensive.consistencyScore}/100
             </div>
           </div>
 
-          <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          <div className="p-2.5 sm:p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50">
+            <div className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Active Study Days
             </div>
-            <div className="text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-white mt-0.5">
+            <div className="text-lg sm:text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-white mt-0.5">
               {comprehensive.activeStudyDays}
             </div>
           </div>
 
-          <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          <div className="p-2.5 sm:p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50">
+            <div className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Strongest Subjects
             </div>
             <div className="text-xs font-bold text-emerald-700 dark:text-emerald-400 mt-1 leading-snug">
@@ -1639,8 +1252,8 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
             </div>
           </div>
 
-          <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          <div className="p-2.5 sm:p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50">
+            <div className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Weakest Subjects
             </div>
             <div className="text-xs font-bold text-rose-700 dark:text-rose-400 mt-1 leading-snug">
@@ -1744,11 +1357,11 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
               <BookOpen className="w-3.5 h-3.5" />
               <span>Topic Mastery &amp; Revision Backlog</span>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-2.5 text-xs">
               {comprehensive.topicMastery.slice(0, 6).map((tm) => (
                 <div
                   key={`${tm.subject}-${tm.topic}`}
-                  className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 flex items-center justify-between gap-3"
+                  className="p-2.5 sm:p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 flex items-center justify-between gap-2.5 sm:gap-3"
                 >
                   <div className="min-w-0">
                     <div className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -1770,14 +1383,6 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
                       {tm.accuracy}% accuracy · {tm.avgSpeedSec}s/Q ({tm.correct}/{tm.attempted})
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => onLaunchPracticeTopic(tm.topic)}
-                    className="px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-emerald-600 hover:bg-slate-800 dark:hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
-                  >
-                    <Play className="w-3 h-3 fill-current" />
-                    <span>Practice Topic</span>
-                  </button>
                 </div>
               ))}
             </div>

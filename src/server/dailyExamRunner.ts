@@ -2,7 +2,10 @@ import type { TestPaper } from '../types/index.ts';
 import type { DailyPaperGenerationMeta, StudyPlanDay } from '../types/aiSystem.ts';
 import { deduplicateQuestions } from '../utils/aiQuestionValidation.ts';
 import { getTodayIsoDateIST, isAfterISTTime } from '../utils/istTime.ts';
-import { generateAIMCQBatch } from './geminiService.ts';
+import {
+  generateAIMCQBatch,
+  type MCQBatchGeneratorFn,
+} from './geminiService.ts';
 import {
   buildOrGetDailyExamForDate,
   getApprovedDailyAiIdsForTopic,
@@ -18,30 +21,59 @@ const inFlightDailyGenerationDates = new Set<string>();
 export function synchronizeDailyPaperStatus(istDate: string = getTodayIsoDateIST()): void {
   const state = loadStoreState();
   const cfg = state.scheduleConfig;
-  const paper = state.dailyPapers[istDate];
-  if (!paper) return;
-
   const todayIst = getTodayIsoDateIST();
-  let nextStatus = paper.status;
-  if (istDate < todayIst || isAfterISTTime(cfg.answerKeyReleaseTime)) {
-    nextStatus = 'results_published';
-  } else if (isAfterISTTime(cfg.examEndTime)) {
-    nextStatus = 'closed';
-  } else if (isAfterISTTime(cfg.examStartTime)) {
-    nextStatus = 'live';
-  } else {
-    nextStatus = 'scheduled';
+  const datesToCheck = Array.from(new Set([...Object.keys(state.dailyPapers || {}), istDate]));
+
+  let changed = false;
+  for (const dateKey of datesToCheck) {
+    const paper = state.dailyPapers[dateKey];
+    if (!paper) continue;
+
+    let nextStatus = paper.status;
+    if (dateKey < todayIst) {
+      nextStatus = 'results_published';
+    } else if (dateKey === todayIst) {
+      if (isAfterISTTime(cfg.answerKeyReleaseTime)) {
+        nextStatus = 'results_published';
+      } else if (isAfterISTTime(cfg.examEndTime)) {
+        nextStatus = 'closed';
+      } else if (isAfterISTTime(cfg.examStartTime)) {
+        nextStatus = 'live';
+      } else {
+        nextStatus = 'scheduled';
+      }
+    }
+
+    if (nextStatus !== paper.status) {
+      paper.status = nextStatus;
+      changed = true;
+    }
   }
 
-  if (nextStatus !== paper.status) {
-    paper.status = nextStatus;
+  if (changed) {
     saveStoreState(state);
   }
 }
 
+function isFatalStopError(message: string): boolean {
+  const lower = message.toLowerCase();
+  return (
+    lower.includes('not configured') ||
+    lower.includes('daily ai request limit') ||
+    lower.includes('api_key_invalid') ||
+    lower.includes('permission_denied') ||
+    lower.includes('401') ||
+    lower.includes('403')
+  );
+}
+
 export async function generateAndAttachDailyTopicMCQs(
   istDate: string = getTodayIsoDateIST(),
-  forceGenerate = false
+  forceGenerate = false,
+  options?: {
+    batchGenerator?: MCQBatchGeneratorFn;
+    maxAttempts?: number;
+  }
 ): Promise<{
   generatedCount: number;
   totalTopicAiCount: number;
@@ -85,20 +117,19 @@ export async function generateAndAttachDailyTopicMCQs(
         ? []
         : getApprovedDailyAiIdsForTopic(state, assignedTopic);
       const collectedIds: string[] = [...existingDailyIds];
+      const batchGenerator = options?.batchGenerator ?? generateAIMCQBatch;
+      const maxAttempts = Math.max(1, Math.min(12, options?.maxAttempts ?? 8));
+      let attempts = 0;
 
-      let remaining = Math.max(0, desiredCount - collectedIds.length);
-      const batchSizes: number[] = [];
-      while (remaining > 0) {
-        const nextChunk = Math.min(10, remaining);
-        batchSizes.push(nextChunk);
-        remaining -= nextChunk;
-      }
+      while (collectedIds.length < desiredCount && attempts < maxAttempts) {
+        const remaining = desiredCount - collectedIds.length;
+        const askCount = Math.min(12, attempts > 0 && remaining < 12 ? remaining + 2 : remaining);
+        attempts += 1;
 
-      for (const chunkCount of batchSizes) {
         try {
           const freshState = loadStoreState();
-          const generated = await generateAIMCQBatch({
-            count: chunkCount,
+          const generated = await batchGenerator({
+            count: askCount,
             examCategory: assignedTopic.recommendedExamCategories[0] || 'SSC',
             subject: assignedTopic.subject,
             topic: assignedTopic.topic,
@@ -117,22 +148,27 @@ export async function generateAndAttachDailyTopicMCQs(
               approvedBy: 'ai-autonomous-scheduler',
             }));
             const deduped = deduplicateQuestions(approvedBatch, freshState.questionPool);
-            if (deduped.unique.length > 0) {
-              freshState.questionPool = [...deduped.unique, ...freshState.questionPool];
-              deduped.unique.forEach((q) => collectedIds.push(q.id));
-              totalGenerated += deduped.unique.length;
+            const neededNow = desiredCount - collectedIds.length;
+            const acceptedSlice = deduped.unique.slice(0, neededNow);
+            if (acceptedSlice.length > 0) {
+              freshState.questionPool = [...acceptedSlice, ...freshState.questionPool];
+              acceptedSlice.forEach((q) => collectedIds.push(q.id));
+              totalGenerated += acceptedSlice.length;
               saveStoreState(freshState);
             }
           }
         } catch (err) {
           lastError = err instanceof Error ? err.message : String(err);
-          console.warn('Automated AI daily MCQ batch paused:', lastError);
-          break;
+          console.warn('Automated AI daily MCQ round notice:', lastError);
+          if (isFatalStopError(lastError)) {
+            break;
+          }
         }
       }
 
+      const finalIds = collectedIds.slice(0, desiredCount);
       const nowIso = new Date().toISOString();
-      if (collectedIds.length > 0) {
+      if (finalIds.length > 0) {
         const latestState = loadStoreState();
         latestState.syllabusOverrides[assignedTopic.dayKey] = {
           ...(latestState.syllabusOverrides[assignedTopic.dayKey] || {
@@ -140,23 +176,23 @@ export async function generateAndAttachDailyTopicMCQs(
           }),
           dayKey: assignedTopic.dayKey,
           approvalStatus: 'approved',
-          dailyMcqIds: collectedIds,
+          dailyMcqIds: finalIds,
           updatedAt: nowIso,
         };
         saveStoreState(latestState);
       }
 
       const status: DailyPaperGenerationMeta['status'] =
-        collectedIds.length >= desiredCount
+        finalIds.length >= desiredCount
           ? 'complete'
-          : collectedIds.length > 0
+          : finalIds.length > 0
           ? 'partial'
           : 'failed';
 
       setDailyPaperGenerationMeta(istDate, {
         dayKey: assignedTopic.dayKey,
         topic: assignedTopic.topic,
-        aiGeneratedCount: collectedIds.length,
+        aiGeneratedCount: finalIds.length,
         targetCount: desiredCount,
         status,
         generatedAt: nowIso,

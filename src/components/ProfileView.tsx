@@ -14,14 +14,18 @@ import {
   Award,
   Copy,
   Check,
-  Snowflake,
   Share2,
+  Coins,
 } from 'lucide-react';
 import { StudentProgressStats } from '../types';
+import type { UserWalletState } from '../utils/subscriptionStore';
 
 interface ProfileViewProps {
   user: UserProfile;
   progress?: StudentProgressStats;
+  walletState?: UserWalletState;
+  onOpenPlans?: () => void;
+  onOpenWallet?: () => void;
   onUpdateProfile: (updated: Partial<UserProfile>) => void;
   onOpenSettings?: () => void;
 }
@@ -29,9 +33,14 @@ interface ProfileViewProps {
 export const ProfileView: React.FC<ProfileViewProps> = ({
   user,
   progress,
+  walletState,
+  onOpenPlans,
+  onOpenWallet,
   onUpdateProfile,
   onOpenSettings,
 }) => {
+  const activeSub = walletState?.activeSubscription || null;
+  const hasActivePlan = Boolean(activeSub && activeSub.remaining > 0 && activeSub.status === 'active');
   const [fullName, setFullName] = useState(user.fullName);
   const [phone, setPhone] = useState(user.phone);
   const [localAddress, setLocalAddress] = useState(user.address.local);
@@ -41,6 +50,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [dpdpConsent, setDpdpConsent] = useState(user.dpdpConsent);
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [copiedReferral, setCopiedReferral] = useState(false);
+  const [friendReferralInput, setFriendReferralInput] = useState(
+    (walletState?.referredByCode || user.referredBy || '').trim().toUpperCase()
+  );
+  const [referralLinkStatus, setReferralLinkStatus] = useState<string | null>(null);
+  const hasPriorPlanPurchase = (walletState?.subscriptions || []).length > 0;
 
   useEffect(() => {
     setFullName(user.fullName);
@@ -50,7 +64,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     setDistrict(user.address?.district || 'Visakhapatnam');
     setExamTarget(user.examTarget);
     setDpdpConsent(user.dpdpConsent);
-  }, [user]);
+    setFriendReferralInput((walletState?.referredByCode || user.referredBy || '').trim().toUpperCase());
+  }, [user, walletState?.referredByCode]);
 
   const referralUrl =
     typeof window !== 'undefined'
@@ -101,67 +116,78 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     setTimeout(() => setSavedSuccess(false), 3000);
   };
 
+  const handleApplyFriendReferral = () => {
+    if (hasPriorPlanPurchase) return;
+    const clean = friendReferralInput.trim().toUpperCase();
+    const myCode = (walletState?.referralCode || user.referralCode || user.studentId || '').trim().toUpperCase();
+    if (!clean) {
+      setReferralLinkStatus('Enter a valid referral code from a friend.');
+      return;
+    }
+    if (clean === myCode) {
+      setReferralLinkStatus('Self-referral code cannot be applied.');
+      return;
+    }
+    onUpdateProfile({ referredBy: clean });
+    setReferralLinkStatus(`Referral code ${clean} linked for your first plan purchase!`);
+  };
+
   return (
-    <div className="max-w-3xl mx-auto px-4 py-6 space-y-5 text-slate-900 dark:text-slate-100 transition-colors">
+    <div className="max-w-3xl mx-auto px-0 sm:px-4 py-1.5 sm:py-5 space-y-3 sm:space-y-5 text-[#253448] dark:text-slate-100 transition-colors animate-smooth-in">
       {/* Official Student Digital ID Card */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-xs text-slate-900 dark:text-slate-100 space-y-5">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-slate-900 dark:bg-emerald-600 text-white flex items-center justify-center font-bold text-sm tracking-tight shadow-xs">
+      <div className="coc-grad-hero coc-clay-card border border-white/75 dark:border-slate-700/80 rounded-[20px] sm:rounded-[28px] p-3 sm:p-6 text-[#17324D] dark:text-slate-100 space-y-3 sm:space-y-5">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 sm:gap-4 border-b border-[#17324D]/10 dark:border-slate-700/80 pb-3 sm:pb-4">
+          <div className="flex items-center gap-2.5 sm:gap-3">
+            <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-linear-to-br from-[#6d28d9] to-[#0891b2] text-white flex items-center justify-center font-display font-extrabold text-xs sm:text-sm tracking-tight shadow-md shrink-0">
               COC
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-bold text-base tracking-tight text-slate-900 dark:text-white">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="font-display font-extrabold text-sm sm:text-base tracking-tight text-slate-900">
                   Club Of Competition
                 </span>
-                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                <span className="text-[11px] font-bold text-[#3978B9] dark:text-sky-300">
                   · Aspirant Identity
                 </span>
               </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-normal">
+              <p className="text-[11px] text-[#758398] dark:text-slate-300 font-medium">
                 National Daily Competitive Exam Board
               </p>
             </div>
           </div>
 
-          <div className="text-left sm:text-right">
-            <div className="text-[10px] text-slate-500 dark:text-slate-400 uppercase tracking-wider font-semibold">Student ID</div>
-            <div className="text-base font-mono font-bold text-slate-900 dark:text-amber-400">
+          <div className="text-left sm:text-right coc-clay-tile rounded-xl sm:rounded-2xl px-3 py-1.5 sm:px-3.5 sm:py-2">
+            <div className="text-[10px] text-[#758398] dark:text-slate-400 uppercase tracking-wider font-bold">Student ID</div>
+            <div className="text-sm sm:text-base font-mono font-extrabold text-[#17324D] dark:text-amber-400">
               {user.studentId}
             </div>
           </div>
         </div>
 
         {/* Card Body */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="p-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 rounded-lg">
-            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Candidate Name</div>
-            <div className="text-sm font-bold text-slate-900 dark:text-white mt-0.5">{user.fullName}</div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3">
+          <div className="p-2.5 sm:p-3.5 coc-clay-tile rounded-xl sm:rounded-2xl min-w-0">
+            <div className="text-[10px] sm:text-[11px] font-bold text-[#758398] dark:text-slate-400 uppercase tracking-wider">Candidate Name</div>
+            <div className="text-xs sm:text-sm font-extrabold text-[#17324D] dark:text-white mt-0.5 truncate">{user.fullName}</div>
           </div>
-          <div className="p-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 rounded-lg">
-            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Jurisdiction</div>
-            <div className="text-sm font-bold text-slate-900 dark:text-white mt-0.5">
+          <div className="p-2.5 sm:p-3.5 coc-clay-tile rounded-xl sm:rounded-2xl min-w-0">
+            <div className="text-[10px] sm:text-[11px] font-bold text-[#758398] dark:text-slate-400 uppercase tracking-wider">Jurisdiction</div>
+            <div className="text-xs sm:text-sm font-extrabold text-[#17324D] dark:text-white mt-0.5 truncate">
               {user.address.district}, {user.address.state}
             </div>
           </div>
-          <div className="p-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 rounded-lg">
-            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Target Examination</div>
-            <div className="text-sm font-bold text-slate-900 dark:text-white mt-0.5">{user.examTarget}</div>
+          <div className="col-span-2 sm:col-span-1 p-2.5 sm:p-3.5 coc-clay-tile rounded-xl sm:rounded-2xl min-w-0">
+            <div className="text-[10px] sm:text-[11px] font-bold text-[#758398] dark:text-slate-400 uppercase tracking-wider">Target Examination</div>
+            <div className="text-xs sm:text-sm font-extrabold text-[#17324D] dark:text-white mt-0.5 truncate">{user.examTarget}</div>
           </div>
         </div>
 
         {/* Card Footer */}
-        <div className="border-t border-slate-100 dark:border-slate-800 pt-3 flex flex-wrap items-center justify-between text-xs text-slate-600 dark:text-slate-400 gap-2">
+        <div className="border-t border-[#17324D]/10 dark:border-slate-700/80 pt-3 flex flex-wrap items-center justify-between text-xs text-[#253448]/80 dark:text-slate-300 gap-2">
           <div className="flex items-center gap-3 flex-wrap">
-            <span className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+            <span className="flex items-center gap-1.5 font-bold text-[#17324D]">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
               <span>{progress?.skillTier || user.skillTier || 'Bronze'} Tier</span>
-            </span>
-            <span className="text-slate-400">·</span>
-            <span className="flex items-center gap-1 font-medium text-sky-700 dark:text-sky-400">
-              <Snowflake className="w-3.5 h-3.5" />
-              <span>{progress?.streakFreezesAvailable ?? 1} Streak Freeze(s)</span>
             </span>
           </div>
 
@@ -170,13 +196,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <button
                 type="button"
                 onClick={onOpenSettings}
-                className="text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white flex items-center gap-1 text-xs cursor-pointer"
+                className="coc-clay-tile coc-clay-lift px-3 py-1.5 rounded-xl text-[#17324D] dark:text-slate-200 flex items-center gap-1.5 text-xs font-bold cursor-pointer"
               >
-                <Settings className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                <Settings className="w-3.5 h-3.5 text-[#3978B9] dark:text-sky-400" />
                 <span>App Settings</span>
               </button>
             )}
-            <div className="flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400 font-mono">
+            <div className="flex items-center gap-1 text-[11px] text-[#758398] dark:text-slate-400 font-mono">
               <Lock className="w-3 h-3" />
               <span>Immutable ID</span>
             </div>
@@ -184,20 +210,40 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </div>
       </div>
 
-      {/* Referral Engine & Earned Badges Card */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <Award className="w-4 h-4 text-amber-500" />
-              <span>Challenge a Friend &amp; Unlock Streak Freezes</span>
+      {/* Gold Coin Referral Engine & Earned Badges Card */}
+      <div className="coc-grad-yellow coc-clay-card border border-white/75 dark:border-amber-800/60 rounded-[20px] sm:rounded-[26px] p-3 sm:p-6 space-y-3 sm:space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3">
+          <div className="min-w-0">
+            <h3 className="text-sm font-extrabold text-[#17324D] dark:text-white flex items-center gap-2">
+              {hasActivePlan ? (
+                <Award className="w-4 h-4 text-[#F5A623] shrink-0" />
+              ) : (
+                <Lock className="w-4 h-4 text-slate-600 shrink-0" />
+              )}
+              <span>Refer &amp; Earn Gold Coins</span>
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Share your unique invite link. Every friend who completes the diagnostic earns both of you the Challenger badge and +1 Streak Freeze.
+            <p className="text-xs text-[#253448]/80 mt-0.5">
+              {hasActivePlan
+                ? `Share your code with new or non-plan students. Earn ₹${activeSub?.referralRewardCoins} Gold ${activeSub?.referralRewardCoins === 1 ? 'Coin' : 'Coins'} per signup purchase (Max ${activeSub?.referralCap}/month · Resets every month).`
+                : 'Buy a plan to earn monthly referral coins (resets 1st of month). Both new and existing users without a plan yet can attach a friend’s code below.'}
             </p>
           </div>
-          <div className="text-xs font-mono font-bold text-emerald-700 dark:text-emerald-400 whitespace-nowrap shrink-0">
-            {progress?.referralsCount ?? 0} Referrals Completed
+          <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto">
+            <span className="text-xs font-mono font-extrabold text-[#17324D] coc-clay-tile px-3 py-1 rounded-xl whitespace-nowrap tabular-nums">
+              {hasActivePlan
+                ? `${activeSub?.referralCount ?? 0} / ${activeSub?.referralCap ?? 5} Referrals / Mo`
+                : 'Locked'}
+            </span>
+            {onOpenWallet && (
+              <button
+                type="button"
+                onClick={onOpenWallet}
+                className="min-h-[34px] px-3 py-1 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Coins className="w-3.5 h-3.5" />
+                <span>{walletState?.coinBalance ?? 0} Coins</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -207,47 +253,101 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             readOnly
             value={referralUrl}
             aria-label="Personal Referral Challenge Link"
-            className="flex-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-slate-700 dark:text-slate-200 focus:outline-none"
+            className="flex-1 min-w-0 min-h-[40px] sm:min-h-0 w-full coc-clay-tile rounded-xl px-3 py-2 text-xs font-mono text-[#17324D] focus:outline-none"
           />
-          <button
-            type="button"
-            onClick={handleCopyReferral}
-            className="px-4 py-2 min-h-[38px] rounded-lg bg-slate-900 dark:bg-emerald-600 hover:bg-slate-800 dark:hover:bg-emerald-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-          >
-            {copiedReferral ? (
-              <>
-                <Check className="w-3.5 h-3.5" />
-                <span>Link Copied</span>
-              </>
-            ) : (
-              <>
-                <Copy className="w-3.5 h-3.5" />
-                <span>Copy Challenge Link</span>
-              </>
-            )}
-          </button>
-          <a
-            href={`https://api.whatsapp.com/send?text=${encodeURIComponent(
-              `Join me on Club Of Competition for tonight's 7:00 PM All-India 10s speed test! Claim a free Streak Freeze via my link: ${referralUrl}`
-            )}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="px-4 py-2 min-h-[38px] rounded-lg bg-[#25D366]/15 hover:bg-[#25D366]/25 text-emerald-800 dark:text-emerald-300 border border-[#25D366]/30 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-          >
-            <Share2 className="w-3.5 h-3.5" />
-            <span>WhatsApp Invite</span>
-          </a>
+          {hasActivePlan ? (
+            <>
+              <button
+                type="button"
+                onClick={handleCopyReferral}
+                className="btn-nexus w-full sm:w-auto px-4 py-2 min-h-[40px] sm:min-h-[38px] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer text-center shrink-0"
+              >
+                {copiedReferral ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Link Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Copy Referral Link</span>
+                  </>
+                )}
+              </button>
+              <a
+                href={`https://api.whatsapp.com/send?text=${encodeURIComponent(
+                  `Join me on Club Of Competition Grand Tests! Use my referral code ${user.referralCode || user.studentId}: ${referralUrl}`
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full sm:w-auto px-4 py-2 min-h-[38px] rounded-xl bg-white hover:bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center justify-center gap-1.5 text-center shrink-0 transition-colors"
+              >
+                <Share2 className="w-3.5 h-3.5 shrink-0" />
+                <span>WhatsApp Invite</span>
+              </a>
+            </>
+          ) : (
+            onOpenPlans && (
+              <button
+                type="button"
+                onClick={onOpenPlans}
+                className="btn-nexus w-full sm:w-auto px-4 py-2 min-h-[40px] sm:min-h-[38px] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+              >
+                <Lock className="w-3.5 h-3.5" />
+                <span>Buy Plan to Unlock</span>
+              </button>
+            )
+          )}
         </div>
 
+        {!hasPriorPlanPurchase && (
+          <div
+            data-testid="profile-apply-referral-box"
+            className="rounded-2xl bg-white/85 border border-amber-200 p-3 space-y-2"
+          >
+            <div className="text-xs font-extrabold text-[#17324D]">
+              Apply a Friend&apos;s Referral Code (New or Existing Non-Plan Users)
+            </div>
+            <p className="text-[11px] text-slate-600">
+              Have not purchased a plan yet? Link a friend&apos;s code so your first pass credits them Gold Coins, then share yours to earn monthly test discounts.
+            </p>
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <input
+                type="text"
+                data-testid="profile-friend-referral-input"
+                aria-label="Friend's Referral Code"
+                value={friendReferralInput}
+                onChange={(e) => {
+                  setFriendReferralInput(e.target.value.toUpperCase());
+                  if (referralLinkStatus) setReferralLinkStatus(null);
+                }}
+                placeholder="e.g. COC-2026-000123"
+                className="flex-1 min-w-0 min-h-[38px] rounded-xl border border-slate-200 bg-white px-3 py-1.5 font-mono text-xs text-slate-900 uppercase"
+              />
+              <button
+                type="button"
+                data-testid="profile-friend-referral-save-btn"
+                onClick={handleApplyFriendReferral}
+                className="btn-nexus min-h-[38px] px-4 py-1.5 text-xs font-bold cursor-pointer shrink-0"
+              >
+                Apply Code
+              </button>
+            </div>
+            {referralLinkStatus && (
+              <p className="text-[11px] font-semibold text-[#17324D]">{referralLinkStatus}</p>
+            )}
+          </div>
+        )}
+
         {(progress?.badges?.length || user.badges?.length) ? (
-          <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-2 text-xs">
-            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+          <div className="pt-2 border-t border-[#17324D]/10 dark:border-amber-800/40 flex flex-wrap items-center gap-2 text-xs">
+            <span className="text-[11px] font-bold text-[#758398] dark:text-slate-300 uppercase tracking-wider">
               Unlocked Badges:
             </span>
             {(progress?.badges || user.badges || []).map((badge) => (
               <span
                 key={badge}
-                className="text-xs font-semibold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 px-2.5 py-0.5 rounded-md"
+                className="text-xs font-bold text-[#17324D] dark:text-amber-300 coc-clay-tile px-2.5 py-0.5 rounded-xl"
               >
                 {badge}
               </span>
@@ -258,10 +358,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
 
       {/* Profile Form */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-xs">
-        <div className="flex items-center justify-between mb-5 border-b border-slate-100 dark:border-slate-800 pb-3">
+      <div className="bg-white/95 dark:bg-slate-900/95 border border-white/80 dark:border-slate-800 rounded-[20px] sm:rounded-[26px] p-3 sm:p-6 coc-clay-card">
+        <div className="flex items-center justify-between mb-3.5 sm:mb-5 border-b border-slate-100 dark:border-slate-800 pb-2.5 sm:pb-3">
           <div>
-            <h2 className="text-base font-bold text-slate-900 dark:text-white">
+            <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
               Candidate Information &amp; Regional Placement
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -283,14 +383,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </div>
 
         {savedSuccess && (
-          <div className="bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-300 text-xs font-semibold p-3 rounded-lg mb-4 flex items-center gap-2">
+          <div className="bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-300 text-xs font-semibold p-2.5 sm:p-3 rounded-lg mb-3 sm:mb-4 flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
             <span>Profile and jurisdiction saved successfully.</span>
           </div>
         )}
 
-        <form onSubmit={handleSave} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <form onSubmit={handleSave} className="space-y-3 sm:space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Full Name <span className="text-rose-500">*</span>
@@ -301,7 +401,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   required
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  className="w-full bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs font-medium focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-emerald-500"
+                  className="w-full min-h-[40px] sm:min-h-0 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs font-medium focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-emerald-500"
                 />
                 <User className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
               </div>
@@ -316,7 +416,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   type="email"
                   disabled
                   value={user.email}
-                  className="w-full bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-xs font-medium text-slate-500 dark:text-slate-400 cursor-not-allowed"
+                  className="w-full min-h-[40px] sm:min-h-0 bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-xs font-medium text-slate-500 dark:text-slate-400 cursor-not-allowed"
                 />
                 <Mail className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
               </div>
@@ -324,7 +424,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Mobile Number <span className="text-[10px] font-normal text-slate-400">(Optional for Google sign-in)</span>
@@ -335,7 +435,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   placeholder="+91 98765 43210"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  className="w-full bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs font-medium focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-emerald-500"
+                  className="w-full min-h-[40px] sm:min-h-0 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs font-medium focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-emerald-500"
                 />
                 <Phone className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
               </div>
@@ -346,14 +446,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               )}
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Primary Target Exam
               </label>
               <select
                 value={examTarget}
                 onChange={(e) => setExamTarget(e.target.value as ExamTarget)}
-                className="w-full bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs font-medium focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-emerald-500"
+                className="w-full min-w-0 max-w-full min-h-[40px] sm:min-h-0 truncate bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs font-medium focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-emerald-500"
               >
                 <option value="SSC CGL / CHSL" className="dark:bg-slate-900">SSC CGL / CHSL</option>
                 <option value="Banking (IBPS / SBI PO &amp; Clerk)" className="dark:bg-slate-900">Banking (IBPS / SBI PO &amp; Clerk)</option>
@@ -366,15 +466,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
 
           {/* Regional Jurisdiction Selection */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+            <div className="min-w-0">
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 State <span className="text-rose-500">*</span>
               </label>
               <select
                 value={state}
                 onChange={(e) => handleStateChange(e.target.value)}
-                className="w-full bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs font-medium focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-emerald-500"
+                className="w-full min-w-0 max-w-full min-h-[40px] sm:min-h-0 truncate bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs font-medium focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-emerald-500"
               >
                 {Object.keys(INDIAN_STATES_AND_DISTRICTS).map((st) => (
                   <option key={st} value={st} className="dark:bg-slate-900">
@@ -384,14 +484,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </select>
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 District <span className="text-rose-500">*</span>
               </label>
               <select
                 value={district}
                 onChange={(e) => setDistrict(e.target.value)}
-                className="w-full bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs font-medium focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-emerald-500"
+                className="w-full min-w-0 max-w-full min-h-[40px] sm:min-h-0 truncate bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs font-medium focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-emerald-500"
               >
                 {availableDistricts.map((dist) => (
                   <option key={dist} value={dist} className="dark:bg-slate-900">
@@ -412,14 +512,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 value={localAddress}
                 onChange={(e) => setLocalAddress(e.target.value)}
                 placeholder="Village, town or residential sector"
-                className="w-full bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs font-medium focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-emerald-500"
+                className="w-full min-h-[40px] sm:min-h-0 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs font-medium focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-emerald-500"
               />
               <MapPin className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
             </div>
           </div>
 
           {/* DPDP Act 2023 Consent Checkbox */}
-          <div className="bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-lg border border-slate-200 dark:border-slate-800">
+          <div className="bg-slate-50 dark:bg-slate-800/60 p-3 sm:p-3.5 rounded-lg border border-slate-200 dark:border-slate-800">
             <label className="flex items-start gap-2.5 cursor-pointer">
               <input
                 type="checkbox"
@@ -434,11 +534,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </label>
           </div>
 
-          <div className="pt-2">
+          <div className="pt-1 sm:pt-2">
             <button
               type="submit"
               disabled={!isFormValid || !dpdpConsent}
-              className="bg-slate-900 dark:bg-emerald-600 hover:bg-slate-800 dark:hover:bg-emerald-500 disabled:bg-slate-300 dark:disabled:bg-slate-800 disabled:cursor-not-allowed text-white font-semibold px-5 py-2.5 rounded-lg text-xs transition-colors flex items-center gap-1.5 shadow-xs cursor-pointer"
+              className="btn-nexus w-full sm:w-auto min-h-[42px] justify-center disabled:opacity-45 disabled:cursor-not-allowed font-bold px-5 py-2.5 text-xs flex items-center gap-1.5 cursor-pointer"
             >
               <Save className="w-3.5 h-3.5" />
               <span>Save &amp; Update Profile</span>

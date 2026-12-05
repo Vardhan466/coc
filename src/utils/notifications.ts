@@ -12,12 +12,20 @@ export interface InAppNotificationPayload {
   id: string;
   title: string;
   body: string;
-  targetTab?: 'tests' | 'results' | 'practice';
+  targetTab?: 'tests' | 'results' | 'plans';
   timestamp: string;
 }
 
 export const IN_APP_NOTIFICATION_EVENT = 'coc:inapp-notification';
+export const DISMISS_IN_APP_NOTIFICATION_EVENT = 'coc:inapp-notification-dismiss';
 export const PREFS_UPDATED_EVENT = 'coc:notification-prefs-updated';
+
+export function dismissAppNotificationsByPrefix(prefix: string): void {
+  if (typeof window === 'undefined' || !prefix) return;
+  window.dispatchEvent(
+    new CustomEvent(DISMISS_IN_APP_NOTIFICATION_EVENT, { detail: { prefix } })
+  );
+}
 
 export function getNotificationPrefs(): NotificationPreferences {
   if (typeof window === 'undefined') return DEFAULT_NOTIFICATION_PREFS;
@@ -172,7 +180,7 @@ export async function dispatchAppNotification(params: {
   id?: string;
   title: string;
   body: string;
-  targetTab?: 'tests' | 'results' | 'practice';
+  targetTab?: 'tests' | 'results' | 'plans';
   soundEnabled?: boolean;
 }): Promise<void> {
   if (typeof window === 'undefined') return;

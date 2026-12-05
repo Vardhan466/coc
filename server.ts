@@ -31,9 +31,12 @@ import {
   buildOrGetDailyExamForDate,
   deleteScheduledTest,
   getAIStatusSummary,
+  getConductedDailyTests,
   getNextDayStudyPlanDay,
   getOrAssignDailyTopicForDate,
   getScheduledTests,
+  getScheduledTestsMonthlyQuota,
+  getStudentDirectoryRecords,
   getTodayStudyPlanDay,
   getTopicPoolAdminSnapshot,
   getTopicPoolStats,
@@ -43,6 +46,7 @@ import {
   resetTopicPoolCycle,
   saveStoreState,
   updateAIConfig,
+  upsertStudentDirectoryRecord,
 } from './src/server/store.ts';
 import {
   generateAndAttachDailyTopicMCQs,
@@ -50,12 +54,25 @@ import {
 } from './src/server/dailyExamRunner.ts';
 import {
   generateAIMCQBatch,
+  generateExactAIMCQCount,
   generateTopicRefinement,
   testAIConnectivity,
 } from './src/server/geminiService.ts';
 import { processAdminAIChatCommand } from './src/server/adminAiChatService.ts';
-
-const SUPER_ADMIN_EMAIL = 'ssuspect542@gmail.com';
+import { GRAND_TEST_PLANS_FIXED, type PlanCode } from './src/types/grandTest.ts';
+import { validateGrandTestScheduleDate } from './src/utils/grandTestEngine.ts';
+import {
+  createCouponInLedgerStore,
+  deleteCouponFromLedgerStore,
+  getAdminSalesAndUsersSnapshot,
+  getOrCreateUserWalletSnapshot,
+  listCouponsInLedger,
+  performCheckoutInLedger,
+  performStartGrandTestInLedger,
+  performSubmitGrandTestInLedger,
+  updateCouponInLedgerStore,
+  validateCouponInLedgerStore,
+} from './src/server/grandTestStore.ts';
 
 interface FirebaseConfigSubset {
   apiKey?: string;
@@ -169,10 +186,7 @@ async function requireVerifiedAdmin(
     return;
   }
 
-  const isSuper = identity.email.toLowerCase() === SUPER_ADMIN_EMAIL;
-  const isDelegatedAdmin = isSuper
-    ? true
-    : await checkAdminMembershipInFirestore(identity.uid, token);
+  const isDelegatedAdmin = await checkAdminMembershipInFirestore(identity.uid, token);
 
   if (!isDelegatedAdmin) {
     res.status(403).json({
@@ -192,7 +206,6 @@ async function maybeGetVerifiedAdmin(req: Request): Promise<VerifiedFirebaseIden
   const token = match[1].trim();
   const identity = await verifyFirebaseIdToken(token);
   if (!identity || !identity.emailVerified) return null;
-  if (identity.email.toLowerCase() === SUPER_ADMIN_EMAIL) return identity;
   const isAdmin = await checkAdminMembershipInFirestore(identity.uid, token);
   return isAdmin ? identity : null;
 }
@@ -258,8 +271,9 @@ async function createServer(): Promise<void> {
   const app = express();
   app.use(express.json({ limit: '2mb' }));
 
-  // Ensure initial store state exists cleanly at boot
+  // Ensure initial store state exists cleanly at boot and synchronize historical daily statuses
   loadStoreState();
+  synchronizeDailyPaperStatus();
 
   // Public Health Route
   app.get('/api/health', (_req, res) => {
@@ -469,6 +483,67 @@ async function createServer(): Promise<void> {
     });
   });
 
+  // Conducted Daily Tests Archive for Untimed Speed Practice (With Topic Number, Date, Conducted By & Topic Description)
+  app.get('/api/practice/conducted-daily-tests', (_req, res) => {
+    synchronizeDailyPaperStatus();
+    const tests = getConductedDailyTests();
+    res.json({
+      total: tests.length,
+      tests,
+    });
+  });
+
+  // Sync Student Profile Into Shared Admin Student Census Directory (Students Only, No Secrets/Passwords)
+  app.post('/api/students/sync', (req, res) => {
+    const body = (req.body || {}) as {
+      uid?: string;
+      studentId?: string;
+      fullName?: string;
+      email?: string;
+      phone?: string;
+      address?: { state?: string; district?: string; local?: string; country?: string };
+      examTarget?: string;
+      role?: string;
+      createdAt?: string;
+    };
+
+    if (body.role && body.role !== 'student') {
+      res.status(200).json({ ok: true, skipped: true });
+      return;
+    }
+
+    const saved = upsertStudentDirectoryRecord({
+      uid: body.uid,
+      studentId: body.studentId,
+      fullName: body.fullName,
+      email: body.email,
+      phone: body.phone,
+      address: body.address
+        ? {
+            local: body.address.local || '',
+            district: body.address.district || '',
+            state: body.address.state || '',
+            country: body.address.country || 'India',
+          }
+        : undefined,
+      examTarget: body.examTarget as any,
+      role: 'student',
+      createdAt: body.createdAt,
+    });
+
+    res.json({ ok: Boolean(saved), student: saved ? { studentId: saved.studentId, state: saved.address.state, district: saved.address.district } : null });
+  });
+
+  // Admin Student Directory Census Read Endpoint (Supports Both Verified Firebase Admin and Local Admin View)
+  app.get('/api/admin/students', async (req, res) => {
+    const verifiedAdmin = await maybeGetVerifiedAdmin(req);
+    const students = getStudentDirectoryRecords(Boolean(verifiedAdmin));
+    res.json({
+      total: students.length,
+      students,
+    });
+  });
+
   // ===========================================================================
   // ADMIN-ONLY PROTECTED ENDPOINTS (Verified Firebase Identity + Email Check)
   // ===========================================================================
@@ -532,8 +607,9 @@ async function createServer(): Promise<void> {
 
     try {
       const state = loadStoreState();
-      const result = await generateAIMCQBatch({
-        count,
+      const safeTarget = Math.max(1, Math.min(50, Math.round(Number(count) || 5)));
+      const result = await generateExactAIMCQCount({
+        targetCount: safeTarget,
         examCategory,
         subject,
         topic,
@@ -841,14 +917,30 @@ async function createServer(): Promise<void> {
       res.status(400).json({ error: 'Valid TestPaper object is required.' });
       return;
     }
-    const saved = addScheduledTest({
-      ...paper,
-      id: paper.id || `sched_${Date.now()}`,
-      isCustomScheduled: true,
-      creatorEmail: (req as AuthenticatedRequest).adminIdentity?.email,
-      createdAt: paper.createdAt || new Date().toISOString(),
-    });
-    res.json({ test: saved });
+    try {
+      const targetDate = (paper.scheduledDate || paper.date || getTodayIsoDateIST()).slice(0, 10);
+      if (!paper.isSpeedPractice) {
+        const validation = validateGrandTestScheduleDate(targetDate, getScheduledTests(), paper.id);
+        if (!validation.valid) {
+          res.status(400).json({ error: validation.reason || 'Invalid Grand Test date.' });
+          return;
+        }
+      }
+      const saved = addScheduledTest({
+        ...paper,
+        id: paper.id || `sched_${Date.now()}`,
+        isCustomScheduled: true,
+        isSpeedPractice: Boolean(paper.isSpeedPractice),
+        createdByRole: 'superAdmin',
+        creatorEmail: (req as AuthenticatedRequest).adminIdentity?.email || 'admin@coc.in',
+        createdAt: paper.createdAt || new Date().toISOString(),
+        syncedToServer: true,
+      });
+      res.json({ test: saved });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      res.status(400).json({ error: msg });
+    }
   });
 
   app.delete('/api/admin/scheduled-tests/:id', requireVerifiedAdmin, (req, res) => {
@@ -942,6 +1034,296 @@ async function createServer(): Promise<void> {
       const msg = err instanceof Error ? err.message : String(err);
       res.status(502).json({ error: msg });
     }
+  });
+
+  // --- GRAND TEST SUBSCRIPTION, WALLET, REFERRAL & ACCESS CONTROL ENDPOINTS ---
+  async function resolveGrandTestActor(req: Request): Promise<{
+    ok: boolean;
+    status?: number;
+    error?: string;
+    userId?: string;
+    studentId?: string;
+    fullName?: string;
+    email?: string;
+  }> {
+    const body = (req.body || {}) as {
+      userId?: string;
+      studentId?: string;
+      fullName?: string;
+      email?: string;
+    };
+    const authHeader = req.headers.authorization || '';
+    const bearerMatch = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
+    if (bearerMatch?.[1]) {
+      const identity = await verifyFirebaseIdToken(bearerMatch[1].trim());
+      if (!identity) {
+        return { ok: false, status: 401, error: 'Invalid authentication token.' };
+      }
+      return {
+        ok: true,
+        userId: identity.uid,
+        studentId: (body.studentId || identity.uid).trim().slice(0, 64),
+        fullName: (body.fullName || 'Student Candidate').trim().slice(0, 120),
+        email: identity.email,
+      };
+    }
+
+    const rawUserId = String(body.userId || req.query?.userId || '').trim().slice(0, 128);
+    if (!rawUserId) {
+      return { ok: false, status: 400, error: 'User identity is required.' };
+    }
+    return {
+      ok: true,
+      userId: rawUserId,
+      studentId: String(body.studentId || rawUserId).trim().slice(0, 64),
+      fullName: String(body.fullName || 'Student Candidate').trim().slice(0, 120),
+      email: String(body.email || '').trim().toLowerCase().slice(0, 128),
+    };
+  }
+
+  app.get('/api/grand-test/plans', (_req, res) => {
+    res.json({ plans: GRAND_TEST_PLANS_FIXED });
+  });
+
+  app.get('/api/grand-test/schedule-quota', (req, res) => {
+    const rawMonth = typeof req.query.month === 'string' ? req.query.month.trim() : '';
+    const monthKey = /^\d{4}-\d{2}$/.test(rawMonth)
+      ? rawMonth
+      : getTodayIsoDateIST().slice(0, 7);
+    res.json(getScheduledTestsMonthlyQuota(monthKey));
+  });
+
+  app.post('/api/grand-test/wallet/sync', async (req, res) => {
+    const actor = await resolveGrandTestActor(req);
+    if (!actor.ok || !actor.userId) {
+      res.status(actor.status || 400).json({ error: actor.error || 'Unauthorized' });
+      return;
+    }
+    const body = (req.body || {}) as {
+      referralCode?: string;
+      referredByCode?: string | null;
+    };
+    const wallet = getOrCreateUserWalletSnapshot({
+      userId: actor.userId,
+      studentId: actor.studentId,
+      fullName: actor.fullName,
+      email: actor.email,
+      referralCode: body.referralCode,
+      referredByCode: body.referredByCode || null,
+    });
+    res.json({ wallet });
+  });
+
+  app.post('/api/grand-test/coupons/validate', (req, res) => {
+    const body = (req.body || {}) as { code?: string; planCode?: PlanCode };
+    if (!body.planCode || !GRAND_TEST_PLANS_FIXED.some((p) => p.code === body.planCode)) {
+      res.status(400).json({ valid: false, error: 'Valid planCode is required.' });
+      return;
+    }
+    const check = validateCouponInLedgerStore(String(body.code || ''), body.planCode);
+    if (!check.valid || !check.coupon) {
+      res.status(200).json({
+        valid: false,
+        reasonCode: check.reasonCode || 'NOT_FOUND',
+        error: check.error || 'Coupon code is invalid or expired.',
+      });
+      return;
+    }
+    res.json({
+      valid: true,
+      code: check.coupon.code,
+      discountInr: check.discountInr,
+      applicablePlans: check.coupon.applicablePlans,
+      expiresAt: check.coupon.expiresAt,
+    });
+  });
+
+  app.post('/api/grand-test/checkout', async (req, res) => {
+    const actor = await resolveGrandTestActor(req);
+    if (!actor.ok || !actor.userId) {
+      res.status(actor.status || 400).json({ error: actor.error || 'Unauthorized' });
+      return;
+    }
+    const body = (req.body || {}) as {
+      planCode?: PlanCode;
+      coinsToApply?: number;
+      couponCode?: string | null;
+      referredByCode?: string | null;
+      referralCodeOwn?: string;
+      idempotencyKey?: string;
+    };
+    if (!body.planCode || !GRAND_TEST_PLANS_FIXED.some((p) => p.code === body.planCode)) {
+      res.status(400).json({ error: 'Valid subscription planCode is required.' });
+      return;
+    }
+    const requestedCoins = Math.max(0, Math.floor(Number(body.coinsToApply) || 0));
+    const { result, snapshot } = performCheckoutInLedger({
+      userId: actor.userId,
+      studentId: actor.studentId,
+      fullName: actor.fullName,
+      email: actor.email,
+      referralCodeOwn: body.referralCodeOwn,
+      planCode: body.planCode,
+      requestedCoins,
+      couponCode: typeof body.couponCode === 'string' ? body.couponCode.trim() : null,
+      referredByCode: body.referredByCode || null,
+      idempotencyKey: body.idempotencyKey,
+    });
+    if (!result.success) {
+      res.status(400).json({ error: result.error || 'Checkout failed.', wallet: snapshot });
+      return;
+    }
+    res.json({
+      success: true,
+      payment: result.payment,
+      subscription: result.subscription,
+      referralOutcome: result.referralOutcome,
+      wallet: snapshot,
+    });
+  });
+
+  app.post('/api/grand-test/tests/start', async (req, res) => {
+    const actor = await resolveGrandTestActor(req);
+    if (!actor.ok || !actor.userId) {
+      res.status(actor.status || 400).json({ error: actor.error || 'Unauthorized' });
+      return;
+    }
+    const body = (req.body || {}) as {
+      testId?: string;
+      testTitle?: string;
+      scheduledDate?: string;
+      enforceMonFri?: boolean;
+    };
+    const testId = String(body.testId || '').trim();
+    const scheduledDate = String(body.scheduledDate || getTodayIsoDateIST()).trim().slice(0, 10);
+    if (!testId) {
+      res.status(400).json({ error: 'testId is required.' });
+      return;
+    }
+
+    const { result, snapshot } = performStartGrandTestInLedger({
+      userId: actor.userId,
+      studentId: actor.studentId,
+      fullName: actor.fullName,
+      email: actor.email,
+      testId,
+      testTitle: String(body.testTitle || 'All-India Grand Test').trim().slice(0, 140),
+      scheduledDate,
+      enforceMonFri: body.enforceMonFri !== false,
+    });
+
+    if (!result.allowed) {
+      res.status(403).json({
+        allowed: false,
+        requiresUpgrade: Boolean(result.requiresUpgrade),
+        error: result.reason || 'Active subscription plan required.',
+        wallet: snapshot,
+      });
+      return;
+    }
+
+    res.json({
+      allowed: true,
+      attempt: result.attempt,
+      subscription: result.subscription,
+      wallet: snapshot,
+    });
+  });
+
+  app.post('/api/grand-test/tests/submit', async (req, res) => {
+    const actor = await resolveGrandTestActor(req);
+    if (!actor.ok || !actor.userId) {
+      res.status(actor.status || 400).json({ error: actor.error || 'Unauthorized' });
+      return;
+    }
+    const body = (req.body || {}) as {
+      attemptId?: string;
+      testId?: string;
+      testTitle?: string;
+      scheduledDate?: string;
+      score?: number;
+      correctCount?: number;
+      incorrectCount?: number;
+      unattemptedCount?: number;
+    };
+    const testId = String(body.testId || '').trim();
+    if (!testId) {
+      res.status(400).json({ error: 'testId is required.' });
+      return;
+    }
+
+    const { attempt, snapshot } = performSubmitGrandTestInLedger({
+      userId: actor.userId,
+      attemptId: body.attemptId,
+      testId,
+      testTitle: String(body.testTitle || 'Grand Test').trim().slice(0, 140),
+      scheduledDate: String(body.scheduledDate || getTodayIsoDateIST()).trim().slice(0, 10),
+      score: Number(body.score) || 0,
+      correctCount: Math.max(0, Math.floor(Number(body.correctCount) || 0)),
+      incorrectCount: Math.max(0, Math.floor(Number(body.incorrectCount) || 0)),
+      unattemptedCount: Math.max(0, Math.floor(Number(body.unattemptedCount) || 0)),
+    });
+    res.json({ attempt, wallet: snapshot });
+  });
+
+  app.get('/api/grand-test/admin/sales', requireVerifiedAdmin, (req, res) => {
+    const rawMonth = typeof req.query.month === 'string' ? req.query.month.trim() : '';
+    const monthKey = /^\d{4}-\d{2}$/.test(rawMonth)
+      ? rawMonth
+      : getTodayIsoDateIST().slice(0, 7);
+    res.json({
+      ...getAdminSalesAndUsersSnapshot(),
+      monthlyQuota: getScheduledTestsMonthlyQuota(monthKey),
+    });
+  });
+
+  app.get('/api/grand-test/admin/coupons', requireVerifiedAdmin, (_req, res) => {
+    res.json({ coupons: listCouponsInLedger() });
+  });
+
+  app.post('/api/grand-test/admin/coupons', requireVerifiedAdmin, (req, res) => {
+    const adminIdentity = (res.locals as { adminIdentity?: VerifiedFirebaseIdentity }).adminIdentity;
+    const body = (req.body || {}) as {
+      code?: string;
+      discountInr?: number;
+      applicablePlans?: PlanCode[];
+      expiresAt?: string;
+      durationMinutes?: number;
+    };
+    const result = createCouponInLedgerStore({
+      code: body.code,
+      discountInr: Number(body.discountInr),
+      applicablePlans: Array.isArray(body.applicablePlans) ? body.applicablePlans : [],
+      expiresAt: body.expiresAt,
+      durationMinutes: body.durationMinutes,
+      createdBy: adminIdentity?.uid || adminIdentity?.email || 'admin',
+    });
+    if (!result.ok || !result.coupon) {
+      res.status(400).json({ error: result.error || 'Failed to create coupon code.' });
+      return;
+    }
+    res.status(201).json({ coupon: result.coupon });
+  });
+
+  app.patch('/api/grand-test/admin/coupons/:couponId', requireVerifiedAdmin, (req, res) => {
+    const couponId = String(req.params.couponId || '').trim();
+    const body = (req.body || {}) as { isActive?: boolean; expiresAt?: string };
+    const result = updateCouponInLedgerStore(couponId, body);
+    if (!result.ok || !result.coupon) {
+      res.status(400).json({ error: result.error || 'Failed to update coupon.' });
+      return;
+    }
+    res.json({ coupon: result.coupon });
+  });
+
+  app.delete('/api/grand-test/admin/coupons/:couponId', requireVerifiedAdmin, (req, res) => {
+    const couponId = String(req.params.couponId || '').trim();
+    const deleted = deleteCouponFromLedgerStore(couponId);
+    if (!deleted) {
+      res.status(404).json({ error: 'Coupon not found.' });
+      return;
+    }
+    res.json({ deleted: true });
   });
 
   // Unmatched /api/* routes return JSON 404 rather than HTML fallback

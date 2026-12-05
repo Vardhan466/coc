@@ -1,31 +1,232 @@
 @import "tailwindcss";
-@custom-variant dark (&:where(.dark, .dark *));
+@custom-variant dark (&:where(.coc-never-dark, .coc-never-dark *));
 
 :root {
   font-family: 'Plus Jakarta Sans', 'Noto Sans Telugu', 'Noto Sans Devanagari', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --nexus-violet: #7c3aed;
+  --nexus-violet-deep: #6d28d9;
+  --nexus-cyan: #06b6d4;
+  --nexus-cyan-deep: #0891b2;
+  --nexus-magenta: #db2777;
+  --nexus-sky: #0ea5e9;
+  --nexus-ink: #0f172a;
+  --nexus-slate: #475569;
+  --nexus-muted: #94a3b8;
+  --nexus-border: #e2e8f0;
+  --nexus-surface: #f8fafc;
+
+  /* Backward-compatible semantic palette mapped to Nexus Light */
+  --coc-navy: #0f172a;
+  --coc-blue: #0891b2;
+  --coc-orange: #f59e0b;
+  --coc-outer-bg: #f8fafc;
+  --coc-surface: #ffffff;
+  --coc-card: #ffffff;
+  --coc-pastel-blue: #eff6ff;
+  --coc-pastel-purple: #f5f3ff;
+  --coc-pastel-pink: #fdf2f8;
+  --coc-pastel-yellow: #fffbeb;
+  --coc-green: #10b981;
+  --coc-red: #ef4444;
+  --coc-text: #0f172a;
+  --coc-muted: #64748b;
 }
 
-html.dark,
-html.dark body {
-  background-color: #020617;
-  color: #f8fafc;
-  color-scheme: dark;
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
 }
 
-/* Smooth transitions */
+html,
+body {
+  overflow-x: clip;
+  max-width: 100%;
+  background-color: #ffffff;
+  color: #0f172a;
+  color-scheme: light;
+}
+
 * {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Ensure smooth 60fps animations without layout jank */
+.font-display {
+  font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif;
+}
+
+/* Nexus Spectrum Gradient System */
+.btn-nexus {
+  background: linear-gradient(135deg, #6d28d9 0%, #0891b2 100%);
+  color: #ffffff;
+  font-weight: 700;
+  border-radius: 0.625rem;
+  box-shadow: 0 10px 24px -6px rgba(109, 40, 217, 0.34), 0 4px 10px -4px rgba(8, 145, 178, 0.22);
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1), filter 180ms ease;
+  will-change: transform;
+}
+
+.btn-nexus:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 28px -6px rgba(109, 40, 217, 0.42), 0 6px 14px -4px rgba(8, 145, 178, 0.28);
+  filter: brightness(1.04);
+}
+
+.btn-nexus:active:not(:disabled) {
+  transform: translateY(0) scale(0.985);
+}
+
+.nexus-spectrum-bar {
+  height: 2px;
+  width: 100%;
+  background: linear-gradient(
+    90deg,
+    #ef4444 0%,
+    #f59e0b 18%,
+    #10b981 36%,
+    #06b6d4 56%,
+    #3b82f6 74%,
+    #7c3aed 88%,
+    #db2777 100%
+  );
+}
+
+.nexus-footer-bar {
+  height: 3px;
+  width: 40px;
+  background: linear-gradient(90deg, #7c3aed, #06b6d4);
+  border-radius: 9999px;
+}
+
+.nexus-nav-link {
+  position: relative;
+}
+
+.nexus-nav-link::after {
+  content: '';
+  position: absolute;
+  bottom: -4px;
+  left: 0;
+  right: 0;
+  height: 2px;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #7c3aed, #06b6d4);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.nexus-nav-link:hover::after,
+.nexus-nav-link.active::after {
+  transform: scaleX(1);
+}
+
+.nexus-eyebrow {
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.08) 0%, rgba(6, 182, 212, 0.08) 100%);
+  border: 1px solid rgba(124, 58, 237, 0.18);
+}
+
+.nexus-card {
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 4px 20px -6px rgba(15, 23, 42, 0.06);
+  transition: border-color 180ms ease, box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1), transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.nexus-card:hover {
+  border-color: rgba(124, 58, 237, 0.28);
+  box-shadow: 0 12px 28px -10px rgba(15, 23, 42, 0.09);
+}
+
+/* Harmonized App Shell & Legacy Class Upgrades to Crisp Nexus Light Architecture */
+.coc-outer-canvas {
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 45%, #f1f5f9 100%);
+}
+
+.coc-app-shell {
+  background: #ffffff;
+  box-shadow:
+    0 12px 36px -14px rgba(15, 23, 42, 0.09),
+    0 2px 8px -2px rgba(15, 23, 42, 0.04);
+  border-color: #e2e8f0 !important;
+}
+
+.coc-clay-card {
+  box-shadow:
+    0 6px 20px -8px rgba(15, 23, 42, 0.07),
+    0 1px 4px -1px rgba(15, 23, 42, 0.04);
+}
+
+.coc-clay-tile {
+  background-color: #f8fafc;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  border: 1px solid #e2e8f0;
+}
+
+/* Subtle architectural tint gradients (minimalist, high-contrast Light Mode) */
+.coc-grad-blue {
+  background: linear-gradient(135deg, #ffffff 0%, #f0f9ff 100%);
+  border-color: #dbeafe !important;
+}
+
+.coc-grad-purple {
+  background: linear-gradient(135deg, #ffffff 0%, #f5f3ff 100%);
+  border-color: #ede9fe !important;
+}
+
+.coc-grad-yellow {
+  background: linear-gradient(135deg, #ffffff 0%, #fffbeb 100%);
+  border-color: #fef3c7 !important;
+}
+
+.coc-grad-pink {
+  background: linear-gradient(135deg, #ffffff 0%, #fdf2f8 100%);
+  border-color: #fce7f3 !important;
+}
+
+.coc-grad-mint {
+  background: linear-gradient(135deg, #ffffff 0%, #ecfdf5 100%);
+  border-color: #d1fae5 !important;
+}
+
+.coc-grad-hero {
+  background: linear-gradient(135deg, #ffffff 0%, #f8fafc 55%, #f5f3ff 100%);
+  border-color: #e2e8f0 !important;
+}
+
+/* Tactile GPU-composited hover & press feedback */
+.coc-clay-lift {
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1), border-color 180ms ease;
+  will-change: transform;
+}
+.coc-clay-lift:hover {
+  transform: translateY(-2px);
+}
+.coc-clay-lift:active {
+  transform: translateY(0) scale(0.985);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Smooth 60fps animations without layout jank */
 .animate-smooth-in {
-  animation: fadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fadeIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-modal-pop {
+  animation: modalPop 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes fadeIn {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
@@ -33,18 +234,29 @@ html.dark body {
   }
 }
 
+@keyframes modalPop {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
 @keyframes freezeBurst {
   0% {
     transform: scale(0.86);
-    box-shadow: 0 0 0 0 rgba(14, 165, 233, 0.55);
+    box-shadow: 0 0 0 0 rgba(124, 58, 237, 0.45);
   }
   55% {
     transform: scale(1.06);
-    box-shadow: 0 0 0 10px rgba(56, 189, 248, 0.16);
+    box-shadow: 0 0 0 10px rgba(6, 182, 212, 0.16);
   }
   100% {
     transform: scale(1);
-    box-shadow: 0 0 0 0 rgba(56, 189, 248, 0);
+    box-shadow: 0 0 0 0 rgba(6, 182, 212, 0);
   }
 }
 
@@ -62,15 +274,15 @@ html.dark body {
 @keyframes milestoneUnlockPop {
   0% {
     transform: scale(0.92);
-    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.45);
+    box-shadow: 0 0 0 0 rgba(124, 58, 237, 0.45);
   }
   50% {
     transform: scale(1.04);
-    box-shadow: 0 0 0 8px rgba(245, 158, 11, 0.15);
+    box-shadow: 0 0 0 8px rgba(6, 182, 212, 0.15);
   }
   100% {
     transform: scale(1);
-    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0);
+    box-shadow: 0 0 0 0 rgba(6, 182, 212, 0);
   }
 }
 
@@ -101,12 +313,28 @@ html.dark body {
 
 @media (prefers-reduced-motion: reduce) {
   .animate-smooth-in,
+  .animate-modal-pop,
   .animate-freeze-burst,
   .animate-freeze-reveal,
   .animate-milestone-pop,
-  .animate-milestone-sweep {
+  .animate-milestone-sweep,
+  .coc-clay-lift,
+  .btn-nexus,
+  .nexus-nav-link::after {
     animation: none !important;
     transition: none !important;
+    transform: none !important;
   }
 }
 
+.math-block-container .katex-display {
+  margin: 0.2rem 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  max-width: 100%;
+  padding-bottom: 0.15rem;
+}
+
+.math-block-container .katex {
+  font-size: 0.98em;
+}

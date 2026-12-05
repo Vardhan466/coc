@@ -97,8 +97,8 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
   const [schedForm, setSchedForm] = useState<DailyExamScheduleConfig>(
     () => initialScheduleConfig || DEFAULT_SCHEDULE
   );
-  const [providerOption, setProviderOption] = useState<AIProviderType>('groq');
-  const [modelOption, setModelOption] = useState<AIModelOption>('openai/gpt-oss-120b');
+  const [providerOption, setProviderOption] = useState<AIProviderType>('gemini');
+  const [modelOption, setModelOption] = useState<AIModelOption>('gemini-4-hydrogen');
   const [dailyLimit, setDailyLimit] = useState(250);
   const [minuteLimit, setMinuteLimit] = useState(12);
   const [retryAttempts, setRetryAttempts] = useState(2);
@@ -199,7 +199,7 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
         setAiStatus(res.status);
         setUsageLogs(res.recentLogs || []);
         setSchedForm(res.scheduleConfig);
-        setProviderOption(res.status.provider || 'groq');
+        setProviderOption(res.status.provider || 'gemini');
         setModelOption(res.status.model);
         setDailyLimit(res.status.dailyRequestLimit);
         setMinuteLimit(res.status.perMinuteLimit);
@@ -247,7 +247,7 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
     if (nextProvider === 'groq') {
       setModelOption('openai/gpt-oss-120b');
     } else {
-      setModelOption('gemini-3.8-flash');
+      setModelOption('gemini-4-hydrogen');
     }
   };
 
@@ -547,15 +547,15 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
   });
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3 sm:space-y-5">
       {/* Verified Google Admin Guardrail Notice */}
       {!isFirebaseAdmin && (
-        <div className="bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 rounded-xl p-4 flex items-start gap-3 text-xs text-amber-950 dark:text-amber-200">
+        <div className="coc-grad-yellow coc-clay-card rounded-[18px] sm:rounded-[22px] p-3 sm:p-4 flex items-start gap-2.5 sm:gap-3 text-xs text-[#17324D] dark:text-amber-200 animate-smooth-in">
           <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
           <div>
-            <div className="font-bold">Live Server Admin Mutations Require Verified Google Admin Auth</div>
-            <p className="mt-0.5 text-amber-800 dark:text-amber-300 leading-relaxed">
-              You are previewing in local Demo Admin mode. Non-secret public schedule and 100-week syllabus previews are shown below; sign in via Google (ssuspect542@gmail.com) to persist live server AI config edits, generate AI MCQs via Groq/Gemini, or modify server schedule rules.
+            <div className="font-extrabold">Live Server Admin Mutations Require Verified Google Admin Auth</div>
+            <p className="mt-0.5 text-[#253448]/85 dark:text-amber-300 leading-relaxed">
+              You are previewing in local Demo Admin mode. Non-secret public schedule and 100-week syllabus previews are shown below; sign in via a verified Google Admin account to persist live server config edits, generate syllabus MCQs, or modify server schedule rules.
             </p>
           </div>
         </div>
@@ -564,17 +564,17 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
       {statusMsg && (
         <div
           role="status"
-          className={`p-3.5 rounded-xl border text-xs flex items-center justify-between gap-2 ${
+          className={`p-3 sm:p-3.5 rounded-[18px] sm:rounded-[20px] coc-clay-card text-xs flex items-center justify-between gap-2 animate-modal-pop ${
             statusMsg.type === 'ok'
-              ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
-              : 'bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800 text-rose-900 dark:text-rose-200'
+              ? 'coc-grad-mint text-emerald-950 dark:text-emerald-200'
+              : 'coc-grad-pink text-rose-950 dark:text-rose-200'
           }`}
         >
-          <span>{statusMsg.text}</span>
+          <span className="font-semibold">{statusMsg.text}</span>
           <button
             type="button"
             onClick={() => setStatusMsg(null)}
-            className="font-bold hover:underline cursor-pointer shrink-0"
+            className="font-bold cursor-pointer shrink-0 min-h-[34px] px-3 py-1 rounded-lg bg-white/90 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-white transition-colors"
           >
             Dismiss
           </button>
@@ -583,13 +583,13 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
 
       {/* MODE 1: AI PROVIDER & DAILY SCHEDULE */}
       {mode === 'aiControl' && (
-        <div className="space-y-5">
+        <div className="space-y-3 sm:space-y-5 animate-smooth-in">
           {/* Autonomous Mode + Optional Edit & Command Summary */}
-          <div className="bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/70 rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 text-xs">
-            <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-bold text-sm text-emerald-950 dark:text-emerald-200 flex items-center gap-1.5">
-                  <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+          <div className="coc-grad-mint coc-clay-card rounded-[20px] sm:rounded-[24px] p-3 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-4 text-xs">
+            <div className="space-y-1.5 min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <span className="font-extrabold text-sm text-[#17324D] dark:text-emerald-200 flex items-center gap-1.5">
+                  <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   <span>
                     {autoGenerateDailyExam
                       ? 'Autonomous Daily AI Exam Mode Active (No Admin Approval Needed)'
@@ -597,36 +597,36 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                   </span>
                 </span>
                 {topicsOverview?.todayTopic && (
-                  <span className="px-2 py-0.5 rounded bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-700 font-mono text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
+                  <span className="px-2 sm:px-2.5 py-0.5 rounded-lg coc-clay-tile font-mono text-[10px] sm:text-[11px] font-bold text-[#17324D] dark:text-emerald-300 max-w-full break-words">
                     Today: {topicsOverview.todayTopic.topic} ({topicsOverview.todayPaperAiCount || 0}/{schedForm.totalQuestions} AI MCQs)
                   </span>
                 )}
               </div>
-              <p className="text-emerald-900 dark:text-emerald-300 leading-relaxed">
+              <p className="text-[#253448]/85 dark:text-emerald-300 leading-relaxed">
                 AI picks an unused topic from the 500-topic pool, generates &amp; auto-approves {schedForm.totalQuestions} MCQs at <strong>{schedForm.questionGenerationTime} IST</strong>, and runs the test automatically at <strong>{schedForm.examStartTime}–{schedForm.examEndTime} IST</strong>. Use Edit controls below only if you want changes, or command via AI Chat: <code className="px-1.5 py-0.5 rounded bg-white/80 dark:bg-slate-900 font-mono text-[11px]">Run daily test now</code> · <code className="px-1.5 py-0.5 rounded bg-white/80 dark:bg-slate-900 font-mono text-[11px]">Edit today&apos;s topic to ...</code> · <code className="px-1.5 py-0.5 rounded bg-white/80 dark:bg-slate-900 font-mono text-[11px]">Commands</code>.
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full lg:w-auto">
               {onNavigateAdminTab && (
                 <>
                   <button
                     type="button"
                     onClick={() => onNavigateAdminTab('syllabus100')}
-                    className="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200 font-semibold hover:bg-emerald-100/60 dark:hover:bg-emerald-900/40 cursor-pointer"
+                    className="flex-1 sm:flex-initial justify-center px-3 py-1.5 min-h-[36px] rounded-xl coc-clay-tile text-[#17324D] dark:text-emerald-200 font-semibold hover:scale-[1.02] transition-all cursor-pointer whitespace-nowrap"
                   >
                     Edit Topic
                   </button>
                   <button
                     type="button"
                     onClick={() => onNavigateAdminTab('aiQueue')}
-                    className="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200 font-semibold hover:bg-emerald-100/60 dark:hover:bg-emerald-900/40 cursor-pointer"
+                    className="flex-1 sm:flex-initial justify-center px-3 py-1.5 min-h-[36px] rounded-xl coc-clay-tile text-[#17324D] dark:text-emerald-200 font-semibold hover:scale-[1.02] transition-all cursor-pointer whitespace-nowrap"
                   >
                     Edit Daily Questions
                   </button>
                   <button
                     type="button"
                     onClick={() => onNavigateAdminTab('aiChat')}
-                    className="px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-emerald-600 text-white font-semibold hover:bg-slate-800 dark:hover:bg-emerald-500 cursor-pointer"
+                    className="w-full sm:w-auto justify-center px-3.5 py-1.5 min-h-[36px] rounded-xl bg-[#17324D] dark:bg-[#3978B9] text-white font-bold hover:bg-[#23486d] dark:hover:bg-sky-500 transition-colors cursor-pointer shadow-xs whitespace-nowrap"
                   >
                     AI Command Chat
                   </button>
@@ -635,26 +635,26 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-5">
             {/* Server AI Provider Status & Model Form */}
             <form
               onSubmit={handleSaveAIConfig}
-              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-xs space-y-4"
+              className="coc-app-shell coc-clay-card rounded-[20px] sm:rounded-[24px] p-3 sm:p-5 space-y-3 sm:space-y-4"
             >
               <div className="flex items-start justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
                 <div className="flex items-center gap-2.5">
                   <Cpu className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
                   <div>
                     <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                      Server AI Configuration ({providerOption === 'groq' ? 'Groq' : 'Gemini'})
+                      Built-In Local Syllabus Engine
                     </h2>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Secret keys stay exclusively in server environment variables.
+                      Runs offline &amp; locally with zero external API keys required.
                     </p>
                   </div>
                 </div>
-                <span className="text-xs font-mono font-semibold text-slate-700 dark:text-slate-200">
-                  {aiStatus?.keyConfigured ? 'Key: Configured' : 'Key: Server Check'}
+                <span className="text-xs font-mono font-semibold text-emerald-700 dark:text-emerald-300">
+                  API Key: Not Required
                 </span>
               </div>
 
@@ -662,17 +662,17 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                   <span className="font-semibold text-slate-800 dark:text-slate-200">
-                    {providerOption === 'groq' ? 'GROQ_API_KEY' : 'GEMINI_API_KEY'} Server Secret
+                    Key-Free Local Syllabus Bank Active
                   </span>
                 </div>
                 <span className="font-mono text-slate-600 dark:text-slate-300">
                   {aiStatus
-                    ? `${aiStatus.dailyRequestsUsed}/${aiStatus.dailyRequestLimit} req today · ${aiStatus.minuteRequestsUsed}/${aiStatus.perMinuteLimit}/min`
-                    : 'Masked (Server-Only)'}
+                    ? `${aiStatus.dailyRequestsUsed}/${aiStatus.dailyRequestLimit} ops today · ${aiStatus.minuteRequestsUsed}/${aiStatus.perMinuteLimit}/min`
+                    : 'Local Engine Ready'}
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 text-xs">
                 <div>
                   <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     Active AI Provider
@@ -680,7 +680,7 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                   <select
                     value={providerOption}
                     onChange={(e) => handleProviderChange(e.target.value as AIProviderType)}
-                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white"
+                    className="w-full min-h-[40px] bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white"
                   >
                     <option value="groq">Groq Cloud (Fast Reasoning AI)</option>
                     <option value="gemini">Google Gemini</option>
@@ -694,7 +694,7 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                   <select
                     value={modelOption}
                     onChange={(e) => setModelOption(e.target.value as AIModelOption)}
-                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white"
+                    className="w-full min-h-[40px] bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white"
                   >
                     {providerOption === 'groq' ? (
                       <>
@@ -704,7 +704,8 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                       </>
                     ) : (
                       <>
-                        <option value="gemini-3.8-flash">gemini-3.8-flash (Recommended)</option>
+                        <option value="gemini-4-hydrogen">gemini-4-hydrogen (Recommended)</option>
+                        <option value="gemini-3.8-flash">gemini-3.8-flash</option>
                         <option value="gemini-flash-latest">gemini-flash-latest</option>
                         <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite</option>
                       </>
@@ -722,7 +723,7 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                     max={5000}
                     value={dailyLimit}
                     onChange={(e) => setDailyLimit(Number(e.target.value))}
-                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white tabular-nums"
+                    className="w-full min-h-[40px] bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white tabular-nums"
                   />
                 </div>
 
@@ -736,7 +737,7 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                     max={100}
                     value={minuteLimit}
                     onChange={(e) => setMinuteLimit(Number(e.target.value))}
-                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white tabular-nums"
+                    className="w-full min-h-[40px] bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white tabular-nums"
                   />
                 </div>
 
@@ -750,12 +751,12 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                     max={5}
                     value={retryAttempts}
                     onChange={(e) => setRetryAttempts(Number(e.target.value))}
-                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white tabular-nums"
+                    className="w-full min-h-[40px] bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white tabular-nums"
                   />
                 </div>
 
-                <div className="flex flex-col justify-center gap-2 pt-2">
-                  <label className="inline-flex items-center gap-2 text-slate-700 dark:text-slate-200 cursor-pointer">
+                <div className="flex flex-col justify-center gap-2 pt-1 sm:pt-2">
+                  <label className="inline-flex items-center gap-2 text-slate-700 dark:text-slate-200 cursor-pointer min-h-[32px]">
                     <input
                       type="checkbox"
                       checked={autoGenerateDailyExam}
@@ -763,7 +764,7 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                     />
                     <span>Auto-generate &amp; run daily test without approval</span>
                   </label>
-                  <label className="inline-flex items-center gap-2 text-slate-700 dark:text-slate-200 cursor-pointer">
+                  <label className="inline-flex items-center gap-2 text-slate-700 dark:text-slate-200 cursor-pointer min-h-[32px]">
                     <input
                       type="checkbox"
                       checked={autoGenerateQotd}
@@ -779,7 +780,7 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                   type="button"
                   disabled={!isFirebaseAdmin || busyAction !== null}
                   onClick={handleTestConnectivity}
-                  className="px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-50 cursor-pointer"
+                  className="flex-1 sm:flex-initial min-h-[40px] justify-center text-center whitespace-normal sm:whitespace-nowrap px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-50 cursor-pointer"
                 >
                   {busyAction === 'test_ai' ? 'Testing...' : 'Test AI Connection'}
                 </button>
@@ -787,7 +788,7 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                 <button
                   type="submit"
                   disabled={!isFirebaseAdmin || busyAction !== null}
-                  className="px-4 py-2 rounded-lg bg-slate-900 dark:bg-emerald-600 hover:bg-slate-800 dark:hover:bg-emerald-500 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                  className="flex-1 sm:flex-initial min-h-[40px] justify-center text-center whitespace-normal sm:whitespace-nowrap px-4 py-2 rounded-xl bg-[#17324D] dark:bg-[#3978B9] hover:bg-[#23486d] dark:hover:bg-sky-500 text-white text-xs font-bold disabled:opacity-50 cursor-pointer transition-colors"
                 >
                   {busyAction === 'save_ai' ? 'Saving...' : 'Save AI Config'}
                 </button>
@@ -797,12 +798,12 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
             {/* Automated Daily Schedule & Leaderboard Visibility */}
             <form
               onSubmit={handleSaveSchedule}
-              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-xs space-y-4"
+              className="coc-app-shell coc-clay-card rounded-[20px] sm:rounded-[24px] p-3 sm:p-5 space-y-3 sm:space-y-4"
             >
-              <div className="flex items-center gap-2.5 border-b border-slate-100 dark:border-slate-800 pb-3">
-                <Calendar className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
-                <div>
-                  <h2 className="text-base font-bold text-slate-900 dark:text-white">
+              <div className="flex items-center gap-2.5 border-b border-slate-100 dark:border-slate-800 pb-2.5 sm:pb-3">
+                <Calendar className="w-5 h-5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                <div className="min-w-0">
+                  <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
                     Automated Daily IST Schedule &amp; Governance
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -811,10 +812,10 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3 text-xs">
+              <div className="grid grid-cols-2 gap-2 sm:gap-3 text-xs">
                 <div>
                   <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Generation Time (IST)
+                    Generation (IST)
                   </label>
                   <input
                     type="text"
@@ -822,12 +823,12 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                     onChange={(e) =>
                       setSchedForm((p) => ({ ...p, questionGenerationTime: e.target.value }))
                     }
-                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white font-mono"
+                    className="w-full min-h-[40px] bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 sm:px-3 py-2 text-slate-900 dark:text-white font-mono"
                   />
                 </div>
                 <div>
                   <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Answer Key Release (IST)
+                    Key Release (IST)
                   </label>
                   <input
                     type="text"
@@ -835,34 +836,34 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                     onChange={(e) =>
                       setSchedForm((p) => ({ ...p, answerKeyReleaseTime: e.target.value }))
                     }
-                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white font-mono"
+                    className="w-full min-h-[40px] bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 sm:px-3 py-2 text-slate-900 dark:text-white font-mono"
                   />
                 </div>
                 <div>
                   <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Exam Start Time (IST)
+                    Exam Start (IST)
                   </label>
                   <input
                     type="text"
                     value={schedForm.examStartTime}
                     onChange={(e) => setSchedForm((p) => ({ ...p, examStartTime: e.target.value }))}
-                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white font-mono"
+                    className="w-full min-h-[40px] bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 sm:px-3 py-2 text-slate-900 dark:text-white font-mono"
                   />
                 </div>
                 <div>
                   <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Exam End Time (IST)
+                    Exam End (IST)
                   </label>
                   <input
                     type="text"
                     value={schedForm.examEndTime}
                     onChange={(e) => setSchedForm((p) => ({ ...p, examEndTime: e.target.value }))}
-                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white font-mono"
+                    className="w-full min-h-[40px] bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 sm:px-3 py-2 text-slate-900 dark:text-white font-mono"
                   />
                 </div>
                 <div>
                   <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Total Questions (10–50)
+                    Questions (10–50)
                   </label>
                   <input
                     type="number"
@@ -872,7 +873,7 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                     onChange={(e) =>
                       setSchedForm((p) => ({ ...p, totalQuestions: Number(e.target.value) }))
                     }
-                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white font-mono"
+                    className="w-full min-h-[40px] bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 sm:px-3 py-2 text-slate-900 dark:text-white font-mono"
                   />
                 </div>
                 <div>
@@ -887,7 +888,7 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                     onChange={(e) =>
                       setSchedForm((p) => ({ ...p, examDurationSeconds: Number(e.target.value) }))
                     }
-                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white font-mono"
+                    className="w-full min-h-[40px] bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 sm:px-3 py-2 text-slate-900 dark:text-white font-mono"
                   />
                 </div>
 
@@ -903,7 +904,7 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                         leaderboardVisibility: e.target.value as LeaderboardVisibility,
                       }))
                     }
-                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white"
+                    className="w-full min-w-0 min-h-[40px] bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white"
                   >
                     <option value="public">Public (Full Podium &amp; All-India Table)</option>
                     <option value="top_only">Top 3 Podium + Student&apos;s Own Rank Only</option>
@@ -917,16 +918,16 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                   type="button"
                   disabled={!isFirebaseAdmin || busyAction !== null}
                   onClick={handleRunDailyJobNow}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-50 cursor-pointer"
+                  className="w-full sm:w-auto min-h-[40px] justify-center text-center whitespace-normal sm:whitespace-nowrap inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-50 cursor-pointer"
                 >
-                  <Play className="w-3.5 h-3.5" />
+                  <Play className="w-3.5 h-3.5 shrink-0" />
                   <span>{busyAction === 'run_job' ? 'Generating & Publishing...' : "Generate & Publish Today's AI Exam Now"}</span>
                 </button>
 
                 <button
                   type="submit"
                   disabled={!isFirebaseAdmin || busyAction !== null}
-                  className="px-4 py-2 rounded-lg bg-slate-900 dark:bg-emerald-600 hover:bg-slate-800 dark:hover:bg-emerald-500 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                  className="w-full sm:w-auto min-h-[40px] justify-center text-center whitespace-normal sm:whitespace-nowrap px-4 py-2 rounded-xl bg-[#17324D] dark:bg-[#3978B9] hover:bg-[#23486d] dark:hover:bg-sky-500 text-white text-xs font-bold disabled:opacity-50 cursor-pointer transition-colors"
                 >
                   {busyAction === 'save_sched' ? 'Saving...' : 'Save Schedule & Visibility'}
                 </button>
@@ -935,7 +936,7 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
           </div>
 
           {/* Usage Telemetry Log */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-xs space-y-3">
+          <div className="coc-app-shell coc-clay-card rounded-[20px] sm:rounded-[24px] p-3 sm:p-5 space-y-2.5 sm:space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 AI Usage Telemetry Logs
@@ -943,7 +944,7 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
               <button
                 type="button"
                 onClick={() => void loadPanelData()}
-                className="text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white inline-flex items-center gap-1 cursor-pointer"
+                className="text-xs font-bold text-[#17324D] dark:text-slate-200 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 inline-flex items-center gap-1.5 cursor-pointer min-h-[36px] px-3 py-1.5 rounded-xl transition-colors"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 <span>Refresh</span>
@@ -951,7 +952,7 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
             </div>
 
             {usageLogs.length === 0 ? (
-              <div className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
+              <div className="py-5 sm:py-6 text-center text-xs text-slate-500 dark:text-slate-400">
                 No AI invocation logs recorded yet for this session.
               </div>
             ) : (
@@ -959,27 +960,27 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                 <table className="w-full text-xs text-left">
                   <thead className="bg-slate-50 dark:bg-slate-800/70 text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
                     <tr>
-                      <th className="py-2 px-3">Timestamp</th>
-                      <th className="py-2 px-3">Operation</th>
-                      <th className="py-2 px-3">Model</th>
-                      <th className="py-2 px-3">Status</th>
-                      <th className="py-2 px-3 text-right">Items</th>
-                      <th className="py-2 px-3 text-right">Latency</th>
+                      <th className="py-2 px-2.5 whitespace-nowrap">Timestamp</th>
+                      <th className="py-2 px-2.5 whitespace-nowrap">Operation</th>
+                      <th className="py-2 px-2.5 whitespace-nowrap">Model</th>
+                      <th className="py-2 px-2.5 whitespace-nowrap">Status</th>
+                      <th className="py-2 px-2.5 text-right whitespace-nowrap">Items</th>
+                      <th className="py-2 px-2.5 text-right whitespace-nowrap">Latency</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {usageLogs.map((log) => (
                       <tr key={log.id}>
-                        <td className="py-2 px-3 font-mono text-[11px] text-slate-500 tabular-nums">
+                        <td className="py-2 px-2.5 font-mono text-[11px] text-slate-500 tabular-nums whitespace-nowrap">
                           {new Date(log.timestamp).toLocaleTimeString()}
                         </td>
-                        <td className="py-2 px-3 font-medium text-slate-800 dark:text-slate-200">
+                        <td className="py-2 px-2.5 font-medium text-slate-800 dark:text-slate-200 whitespace-nowrap">
                           {log.operation}
                         </td>
-                        <td className="py-2 px-3 font-mono text-[11px] text-slate-600 dark:text-slate-400">
+                        <td className="py-2 px-2.5 font-mono text-[11px] text-slate-600 dark:text-slate-400 whitespace-nowrap">
                           {log.model}
                         </td>
-                        <td className="py-2 px-3">
+                        <td className="py-2 px-2.5 whitespace-nowrap">
                           <span
                             className={`font-semibold ${
                               log.status === 'success'
@@ -990,10 +991,10 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                             {log.status}
                           </span>
                         </td>
-                        <td className="py-2 px-3 text-right tabular-nums font-mono">
+                        <td className="py-2 px-2.5 text-right tabular-nums font-mono whitespace-nowrap">
                           {log.itemsGenerated}
                         </td>
-                        <td className="py-2 px-3 text-right tabular-nums font-mono text-slate-500">
+                        <td className="py-2 px-2.5 text-right tabular-nums font-mono text-slate-500 whitespace-nowrap">
                           {log.latencyMs}ms
                         </td>
                       </tr>
@@ -1008,10 +1009,10 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
 
       {/* MODE 2: AI MCQ GENERATION & REVIEW QUEUE */}
       {mode === 'aiQueue' && (
-        <div className="space-y-5">
+        <div className="space-y-3 sm:space-y-5 animate-smooth-in">
           <form
             onSubmit={handleGenerateMCQs}
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-xs space-y-4"
+            className="coc-app-shell coc-clay-card rounded-[20px] sm:rounded-[24px] p-3 sm:p-5 space-y-3 sm:space-y-4"
           >
             <div className="flex items-center gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
               <Sparkles className="w-5 h-5 text-amber-500" />
@@ -1025,7 +1026,7 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 sm:gap-3 text-xs">
               <div>
                 <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Exam Category
@@ -1033,7 +1034,7 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                 <select
                   value={genCategory}
                   onChange={(e) => setGenCategory(e.target.value as ExamCategory)}
-                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-2 text-slate-900 dark:text-white"
+                  className="w-full min-h-[40px] bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-2 text-slate-900 dark:text-white"
                 >
                   {EXAM_CATEGORIES.map((cat) => (
                     <option key={cat} value={cat}>
@@ -1050,7 +1051,7 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                 <select
                   value={genSubject}
                   onChange={(e) => setGenSubject(e.target.value as SubjectTag | 'Mixed')}
-                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-2 text-slate-900 dark:text-white"
+                  className="w-full min-h-[40px] bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-2 text-slate-900 dark:text-white"
                 >
                   {SUBJECTS.map((s) => (
                     <option key={s} value={s}>
@@ -1068,40 +1069,42 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                   type="text"
                   value={genTopic}
                   onChange={(e) => setGenTopic(e.target.value)}
-                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-2 text-slate-900 dark:text-white"
+                  className="w-full min-h-[40px] bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-2 text-slate-900 dark:text-white"
                 />
               </div>
 
-              <div>
-                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Difficulty
-                </label>
-                <select
-                  value={genDifficulty}
-                  onChange={(e) =>
-                    setGenDifficulty(e.target.value as 'easy' | 'medium' | 'hard' | 'mixed')
-                  }
-                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-2 text-slate-900 dark:text-white"
-                >
-                  <option value="mixed">Mixed</option>
-                  <option value="easy">Easy</option>
-                  <option value="medium">Medium</option>
-                  <option value="hard">Hard</option>
-                </select>
-              </div>
+              <div className="grid grid-cols-2 sm:contents gap-2">
+                <div>
+                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Difficulty
+                  </label>
+                  <select
+                    value={genDifficulty}
+                    onChange={(e) =>
+                      setGenDifficulty(e.target.value as 'easy' | 'medium' | 'hard' | 'mixed')
+                    }
+                    className="w-full min-h-[40px] bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-2 text-slate-900 dark:text-white"
+                  >
+                    <option value="mixed">Mixed</option>
+                    <option value="easy">Easy</option>
+                    <option value="medium">Medium</option>
+                    <option value="hard">Hard</option>
+                  </select>
+                </div>
 
-              <div>
-                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Count (1–10)
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={10}
-                  value={genCount}
-                  onChange={(e) => setGenCount(Number(e.target.value))}
-                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-2 text-slate-900 dark:text-white font-mono"
-                />
+                <div>
+                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Count (1–50)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    value={genCount}
+                    onChange={(e) => setGenCount(Number(e.target.value))}
+                    className="w-full min-h-[40px] bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-2 text-slate-900 dark:text-white font-mono"
+                  />
+                </div>
               </div>
             </div>
 
@@ -1110,7 +1113,7 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                 type="button"
                 disabled={!isFirebaseAdmin || busyAction !== null}
                 onClick={handleGenerateQotd}
-                className="px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-50 cursor-pointer"
+                className="w-full sm:w-auto min-h-[40px] justify-center text-center whitespace-normal sm:whitespace-nowrap px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-50 cursor-pointer"
               >
                 {busyAction === 'gen_qotd' ? 'Publishing QOTD...' : "Generate Today's Landing QOTD"}
               </button>
@@ -1118,7 +1121,7 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
               <button
                 type="submit"
                 disabled={!isFirebaseAdmin || busyAction !== null}
-                className="px-4 py-2 rounded-lg bg-slate-900 dark:bg-emerald-600 hover:bg-slate-800 dark:hover:bg-emerald-500 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                className="w-full sm:w-auto min-h-[40px] justify-center text-center whitespace-normal sm:whitespace-nowrap px-4 py-2 rounded-xl bg-[#17324D] dark:bg-[#3978B9] hover:bg-[#23486d] dark:hover:bg-sky-500 text-white text-xs font-bold disabled:opacity-50 cursor-pointer transition-colors"
               >
                 {busyAction === 'gen_mcqs' ? 'Generating...' : 'Generate AI MCQs'}
               </button>
@@ -1126,13 +1129,13 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
           </form>
 
           {/* Review Queue */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-xs space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="coc-app-shell coc-clay-card rounded-[20px] sm:rounded-[24px] p-3 sm:p-5 space-y-3 sm:space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 AI Question Moderation Queue
               </h3>
 
-              <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs">
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs w-full sm:w-auto max-w-full">
                 {(
                   [
                     { id: 'all', label: `All (${queueCounts.total})` },
@@ -1145,7 +1148,7 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                     key={tab.id}
                     type="button"
                     onClick={() => setQueueFilter(tab.id)}
-                    className={`px-3 py-1 rounded-md font-semibold cursor-pointer whitespace-nowrap ${
+                    className={`flex-1 sm:flex-initial min-h-[36px] text-center px-2.5 sm:px-3 py-1 rounded-md font-semibold cursor-pointer whitespace-normal sm:whitespace-nowrap ${
                       queueFilter === tab.id
                         ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
                         : 'text-slate-600 dark:text-slate-400'
@@ -1158,17 +1161,17 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
             </div>
 
             {queueItems.length === 0 ? (
-              <div className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">
+              <div className="py-6 sm:py-8 text-center text-xs text-slate-500 dark:text-slate-400">
                 No questions in this queue filter. Use the generator above after signing in as verified Google Admin.
               </div>
             ) : (
-              <div className="space-y-3">
+              <div className="space-y-2.5 sm:space-y-3">
                 {queueItems.map((item) => {
                   const isEditing = editingQId === item.id;
                   return (
                     <div
                       key={item.id}
-                      className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 space-y-3 text-xs"
+                      className="p-3 sm:p-4 rounded-xl sm:rounded-2xl coc-clay-tile space-y-2.5 sm:space-y-3 text-xs"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2 text-slate-500 dark:text-slate-400">
                         <div>
@@ -1265,14 +1268,14 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                                 setEditingQId(null);
                                 setEditDraft({});
                               }}
-                              className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 cursor-pointer"
+                              className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
                             >
                               Cancel
                             </button>
                             <button
                               type="button"
                               onClick={() => handleSaveQuestionEdit(item.id)}
-                              className="px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-emerald-600 text-white font-semibold cursor-pointer"
+                              className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-[#17324D] hover:bg-[#23486d] dark:bg-[#3978B9] dark:hover:bg-sky-500 text-white font-bold cursor-pointer transition-colors"
                             >
                               Save Changes
                             </button>
@@ -1301,11 +1304,11 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                             <strong className="text-slate-800 dark:text-slate-200">Explanation: </strong>
                             <MathRenderer content={item.explanation} inline={true} />
                           </div>
-                          <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-200/70 dark:border-slate-700/70">
+                          <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2 pt-2 border-t border-slate-200/70 dark:border-slate-700/70">
                             <button
                               type="button"
                               onClick={() => handleQueueDecision(item.id, 'approved')}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer"
+                              className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer"
                             >
                               <CheckCircle2 className="w-3.5 h-3.5" />
                               <span>Approve</span>
@@ -1313,7 +1316,7 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                             <button
                               type="button"
                               onClick={() => handleQueueDecision(item.id, 'rejected')}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-300 dark:border-rose-700 text-rose-700 dark:text-rose-300 font-semibold cursor-pointer"
+                              className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1.5 rounded-lg border border-rose-300 dark:border-rose-700 text-rose-700 dark:text-rose-300 font-semibold cursor-pointer"
                             >
                               <XCircle className="w-3.5 h-3.5" />
                               <span>Reject</span>
@@ -1324,7 +1327,7 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                                 setEditingQId(item.id);
                                 setEditDraft({});
                               }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-semibold cursor-pointer"
+                              className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-semibold cursor-pointer"
                             >
                               <Edit3 className="w-3.5 h-3.5" />
                               <span>Edit</span>
@@ -1332,7 +1335,7 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                             <button
                               type="button"
                               onClick={() => handleDeleteQuestion(item.id)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-rose-600 dark:text-rose-400 font-semibold cursor-pointer"
+                              className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-rose-600 dark:text-rose-400 font-semibold cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                               <span>Delete</span>
@@ -1351,46 +1354,46 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
 
       {/* MODE 3: 500-TOPIC NON-REPEATING AI POOL MANAGER */}
       {mode === 'syllabus100' && (
-        <div className="space-y-4">
+        <div className="space-y-3 sm:space-y-4 animate-smooth-in">
           {/* Top Non-Repeating Daily AI Selection Dashboard */}
           {topicsOverview && (
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-xs space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
+            <div className="coc-grad-hero coc-clay-card rounded-[20px] sm:rounded-[26px] p-3 sm:p-5 space-y-3 sm:space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 border-b border-white/60 dark:border-slate-800 pb-2.5 sm:pb-3">
                 <div>
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                  <div className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-[#3978B9] dark:text-sky-300">
                     100-Week Plan · 500 Non-Repeating AI Daily Topics
                   </div>
-                  <h2 className="text-base font-bold text-slate-900 dark:text-white mt-0.5">
+                  <h2 className="text-sm sm:text-base font-extrabold text-[#17324D] dark:text-white mt-0.5">
                     Daily Random AI Topic Selector &amp; MCQ Pipeline
                   </h2>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 text-xs font-mono tabular-nums">
-                  <span className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-bold">
+                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs font-mono tabular-nums">
+                  <span className="px-2 sm:px-2.5 py-1 rounded-xl coc-clay-tile text-[#17324D] dark:text-slate-200 font-bold">
                     {topicsOverview.stats.usedCount} / {topicsOverview.stats.totalTopics} Used
                   </span>
-                  <span className="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 font-bold border border-emerald-200 dark:border-emerald-800">
-                    {topicsOverview.stats.remainingCount} Remaining
+                  <span className="px-2 sm:px-2.5 py-1 rounded-xl coc-grad-mint coc-clay-tile text-emerald-900 dark:text-emerald-200 font-bold">
+                    {topicsOverview.stats.remainingCount} Left
                   </span>
                   <button
                     type="button"
                     disabled={!isFirebaseAdmin || busyAction !== null}
                     onClick={handleResetTopicCycle}
-                    className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-[11px] font-sans font-semibold disabled:opacity-50 cursor-pointer"
+                    className="px-2.5 py-1 min-h-[34px] rounded-xl coc-clay-tile text-[#17324D] dark:text-slate-200 hover:scale-[1.02] text-[11px] font-sans font-semibold disabled:opacity-50 cursor-pointer transition-all"
                   >
                     Cycle #{topicsOverview.stats.cycleCount} · Reset Pool
                   </button>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
                 {/* Today's AI Selected Topic */}
-                <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2.5">
+                <div className="p-3 sm:p-4 rounded-xl sm:rounded-2xl coc-grad-mint coc-clay-tile space-y-2 sm:space-y-2.5">
                   <div className="flex items-center justify-between gap-2 text-[11px]">
                     <span className="font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
                       Today ({topicsOverview.todayIst}) · {topicsOverview.todayTopic.subject}
                     </span>
-                    <span className="font-mono text-slate-500 dark:text-slate-400">
+                    <span className="font-mono text-slate-500 dark:text-slate-400 shrink-0">
                       #{topicsOverview.todayTopic.globalDayIndex}/500
                     </span>
                   </div>
@@ -1402,14 +1405,14 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                       ? `Autonomous AI Ready: ${topicsOverview.todayPaperAiCount || topicsOverview.todayPaperQuestionCount} AI MCQs auto-approved & attached (No approval required)`
                       : `Auto-runs at ${schedForm.questionGenerationTime} IST without approval (or click Generate Now)`}
                   </div>
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2 pt-1">
                     <button
                       type="button"
                       disabled={!isFirebaseAdmin || busyAction !== null}
                       onClick={handleRunDailyJobNow}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-emerald-600 hover:bg-slate-800 dark:hover:bg-emerald-500 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                      className="col-span-2 sm:col-span-1 max-w-full min-h-[38px] justify-center text-center whitespace-normal sm:whitespace-nowrap inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#17324D] dark:bg-[#3978B9] hover:bg-[#23486d] dark:hover:bg-sky-500 text-white text-xs font-bold disabled:opacity-50 cursor-pointer transition-colors"
                     >
-                      <Play className="w-3.5 h-3.5" />
+                      <Play className="w-3.5 h-3.5 shrink-0" />
                       <span>
                         {busyAction === 'run_job'
                           ? 'Generating AI MCQs...'
@@ -1422,13 +1425,13 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                       onClick={() =>
                         handleSelectRandomTopic('today', { regeneratePaper: true })
                       }
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                      className="max-w-full min-h-[38px] justify-center text-center whitespace-normal sm:whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold disabled:opacity-50 cursor-pointer transition-colors"
                     >
-                      <Shuffle className="w-3.5 h-3.5" />
+                      <Shuffle className="w-3.5 h-3.5 shrink-0" />
                       <span>
                         {busyAction === 'random_today'
                           ? 'Re-Rolling...'
-                          : 'Re-Roll Topic + Gen MCQs'}
+                          : 'Re-Roll Topic + MCQs'}
                       </span>
                     </button>
                     <button
@@ -1446,18 +1449,18 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                             ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                         }, 80);
                       }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 text-xs font-semibold cursor-pointer"
+                      className="inline-flex items-center justify-center gap-1 min-h-[38px] px-3 py-1.5 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-900 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 text-xs font-bold cursor-pointer transition-colors"
                     >
-                      <Edit3 className="w-3.5 h-3.5" />
-                      <span>Edit Today&apos;s Topic</span>
+                      <Edit3 className="w-3.5 h-3.5 shrink-0" />
+                      <span>Edit Topic</span>
                     </button>
                     {onNavigateAdminTab && (
                       <button
                         type="button"
                         onClick={() => onNavigateAdminTab('aiQueue')}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 text-xs font-semibold cursor-pointer"
+                        className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1 min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold cursor-pointer transition-colors"
                       >
-                        <Edit3 className="w-3.5 h-3.5" />
+                        <Edit3 className="w-3.5 h-3.5 shrink-0" />
                         <span>Edit Questions</span>
                       </button>
                     )}
@@ -1465,19 +1468,19 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                 </div>
 
                 {/* Tomorrow's AI Selected Next-Day Topic */}
-                <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2.5">
+                <div className="p-3 sm:p-4 rounded-xl sm:rounded-2xl coc-grad-purple coc-clay-tile space-y-2 sm:space-y-2.5">
                   <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-400">
+                    <span className="font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
                       Tomorrow ({topicsOverview.tomorrowIst}) · {topicsOverview.nextDayTopic.subject}
                     </span>
-                    <span className="font-mono text-slate-500 dark:text-slate-400">
+                    <span className="font-mono text-slate-500 dark:text-slate-400 shrink-0">
                       #{topicsOverview.nextDayTopic.globalDayIndex}/500
                     </span>
                   </div>
-                  <div className="text-sm font-bold text-slate-900 dark:text-white">
+                  <div className="text-sm font-extrabold text-[#17324D] dark:text-white">
                     {topicsOverview.nextDayTopic.topic}
                   </div>
-                  <div className="text-[11px] text-slate-600 dark:text-slate-400">
+                  <div className="text-[11px] text-[#253448]/80 dark:text-slate-300">
                     Shown automatically to students on Daily Test &amp; Results pages with formulas &amp; cheat codes after today&apos;s test.
                   </div>
                   <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -1485,9 +1488,9 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                       type="button"
                       disabled={!isFirebaseAdmin || busyAction !== null}
                       onClick={() => handleSelectRandomTopic('tomorrow')}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                      className="w-full sm:w-auto max-w-full min-h-[38px] justify-center text-center whitespace-normal sm:whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl coc-clay-tile text-[#17324D] dark:text-slate-100 hover:scale-[1.02] text-xs font-semibold disabled:opacity-50 cursor-pointer transition-all"
                     >
-                      <Shuffle className="w-3.5 h-3.5 text-indigo-500" />
+                      <Shuffle className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
                       <span>
                         {busyAction === 'random_tomorrow'
                           ? 'Picking Random Topic...'
@@ -1501,11 +1504,11 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
           )}
 
           {/* Master 500-Topic Browser, Pool Filter & Topic Editor */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-xs space-y-4">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
-              <div className="flex items-center gap-2">
-                <Layers className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-                <div>
+          <div className="coc-app-shell coc-clay-card rounded-[20px] sm:rounded-[24px] p-3 sm:p-5 space-y-3 sm:space-y-4">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-3 border-b border-slate-100 dark:border-slate-800 pb-2.5 sm:pb-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <Layers className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <div className="min-w-0">
                   <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
                     Master 500-Topic Pool &amp; Manual Pinning
                   </h3>
@@ -1515,7 +1518,7 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2 w-full lg:w-auto">
                 <select
                   aria-label="Filter by Phase"
                   value={topicPhaseFilter}
@@ -1524,7 +1527,7 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                       e.target.value as 'all' | 'phase1' | 'phase2' | 'phase3' | 'phase4'
                     )
                   }
-                  className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-900 dark:text-white"
+                  className="w-full sm:w-auto min-w-0 min-h-[40px] max-w-full truncate bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-900 dark:text-white"
                 >
                   <option value="all">All Phases (500)</option>
                   <option value="phase1">Phase 1: Quant (W1–35)</option>
@@ -1539,7 +1542,7 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                   onChange={(e) =>
                     setTopicPoolStatusFilter(e.target.value as 'all' | 'remaining' | 'used')
                   }
-                  className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-900 dark:text-white"
+                  className="w-full sm:w-auto min-w-0 min-h-[40px] max-w-full truncate bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-900 dark:text-white"
                 >
                   <option value="all">Week View / All Status</option>
                   <option value="remaining">Unused Remaining</option>
@@ -1550,7 +1553,7 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                   aria-label="Filter by Week"
                   value={syllabusWeek}
                   onChange={(e) => setSyllabusWeek(Number(e.target.value))}
-                  className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-900 dark:text-white"
+                  className="w-full sm:w-auto min-w-0 min-h-[40px] max-w-full truncate bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-900 dark:text-white"
                 >
                   {Array.from({ length: 100 }, (_, i) => i + 1).map((w) => (
                     <option key={w} value={w}>
@@ -1564,12 +1567,12 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                   value={syllabusSearch}
                   onChange={(e) => setSyllabusSearch(e.target.value)}
                   placeholder="Search topic or key..."
-                  className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white"
+                  className="w-full sm:w-48 min-w-0 min-h-[40px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white"
                 />
               </div>
             </div>
 
-            <div className="space-y-3">
+            <div className="space-y-2.5 sm:space-y-3">
               {filteredSyllabusDays.slice(0, 20).map((day) => {
                 const isEditing = editingDayKey === day.dayKey;
                 const isTodayTopic = topicsOverview?.todayTopic.dayKey === day.dayKey;
@@ -1583,12 +1586,12 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                   <div
                     key={day.dayKey}
                     id={`topic-card-${day.dayKey}`}
-                    className={`p-4 rounded-xl border space-y-2.5 text-xs ${
+                    className={`p-3 sm:p-4 rounded-xl sm:rounded-2xl space-y-2 sm:space-y-2.5 text-xs transition-all ${
                       isTodayTopic
-                        ? 'border-emerald-400 dark:border-emerald-700 bg-emerald-50/40 dark:bg-emerald-950/20'
+                        ? 'coc-grad-mint coc-clay-card'
                         : isTomorrowTopic
-                        ? 'border-indigo-300 dark:border-indigo-700 bg-indigo-50/30 dark:bg-indigo-950/20'
-                        : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40'
+                        ? 'coc-grad-purple coc-clay-card'
+                        : 'coc-clay-tile'
                     }`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 text-slate-500 dark:text-slate-400">
@@ -1630,7 +1633,7 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                                 d ? { ...d, subject: e.target.value as SubjectTag } : null
                               )
                             }
-                            className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-900 dark:text-white"
+                            className="min-h-[38px] bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-900 dark:text-white"
                           >
                             <option value="Quantitative Aptitude">Quantitative Aptitude</option>
                             <option value="Reasoning & Intelligence">Reasoning &amp; Intelligence</option>
@@ -1652,7 +1655,7 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                                   : null
                               )
                             }
-                            className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-900 dark:text-white"
+                            className="min-h-[38px] bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-900 dark:text-white"
                           >
                             <option value="approved">Approved</option>
                             <option value="pending_review">Pending Review</option>
@@ -1666,7 +1669,7 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                           onChange={(e) =>
                             setDayDraft((d) => (d ? { ...d, topic: e.target.value } : null))
                           }
-                          className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 font-semibold text-slate-900 dark:text-white"
+                          className="w-full min-h-[38px] bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 font-semibold text-slate-900 dark:text-white"
                         />
 
                         <textarea
@@ -1701,7 +1704,7 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                                 d ? { ...d, scheduledDateOverride: e.target.value } : null
                               )
                             }
-                            className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-900 dark:text-white"
+                            className="min-h-[38px] bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-900 dark:text-white"
                           />
 
                           <div className="flex items-center gap-2">
@@ -1711,7 +1714,7 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                                 setEditingDayKey(null);
                                 setDayDraft(null);
                               }}
-                              className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 cursor-pointer"
+                              className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold cursor-pointer"
                             >
                               Cancel
                             </button>
@@ -1719,7 +1722,7 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                               type="button"
                               disabled={!isFirebaseAdmin || busyAction !== null}
                               onClick={() => handleSaveDay(day.dayKey)}
-                              className="px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-emerald-600 text-white font-semibold disabled:opacity-50 cursor-pointer"
+                              className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#17324D] hover:bg-[#23486d] dark:bg-[#3978B9] dark:hover:bg-sky-500 text-white font-bold disabled:opacity-50 cursor-pointer transition-colors"
                             >
                               Save Topic Changes
                             </button>
@@ -1734,7 +1737,7 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                         <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
                           {day.topicDescription}
                         </p>
-                        <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center justify-end gap-1.5 sm:gap-2 pt-1">
                           <button
                             type="button"
                             disabled={!isFirebaseAdmin || busyAction !== null}
@@ -1744,9 +1747,9 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                                 regeneratePaper: true,
                               })
                             }
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300 font-semibold disabled:opacity-50 cursor-pointer"
+                            className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1 min-h-[36px] px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 font-bold disabled:opacity-50 cursor-pointer transition-colors"
                           >
-                            <Play className="w-3 h-3" />
+                            <Play className="w-3 h-3 shrink-0" />
                             <span>Assign Today + Gen MCQs</span>
                           </button>
                           <button
@@ -1755,18 +1758,18 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                             onClick={() =>
                               handleSelectRandomTopic('tomorrow', { dayKey: day.dayKey })
                             }
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-indigo-200 dark:border-indigo-700 text-indigo-700 dark:text-indigo-300 font-semibold disabled:opacity-50 cursor-pointer"
+                            className="inline-flex items-center justify-center gap-1 min-h-[36px] px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-700 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 font-bold disabled:opacity-50 cursor-pointer transition-colors"
                           >
-                            <Calendar className="w-3 h-3" />
+                            <Calendar className="w-3 h-3 shrink-0" />
                             <span>Assign Tomorrow</span>
                           </button>
                           <button
                             type="button"
                             disabled={!isFirebaseAdmin || busyAction !== null}
                             onClick={() => handleRegenerateDay(day.dayKey)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-semibold disabled:opacity-50 cursor-pointer"
+                            className="inline-flex items-center justify-center gap-1 min-h-[36px] px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold disabled:opacity-50 cursor-pointer transition-colors"
                           >
-                            <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                            <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                             <span>
                               {busyAction === `regen_${day.dayKey}` ? 'Refining...' : 'AI Refine'}
                             </span>
@@ -1774,9 +1777,9 @@ export const AdminAIPanel: React.FC<AdminAIPanelProps> = ({
                           <button
                             type="button"
                             onClick={() => handleStartEditDay(day)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 dark:bg-emerald-600 text-white font-semibold cursor-pointer"
+                            className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1 min-h-[36px] px-3 py-1.5 rounded-xl bg-[#17324D] hover:bg-[#23486d] dark:bg-[#3978B9] dark:hover:bg-sky-500 text-white font-bold cursor-pointer transition-colors"
                           >
-                            <Edit3 className="w-3.5 h-3.5" />
+                            <Edit3 className="w-3.5 h-3.5 shrink-0" />
                             <span>Edit</span>
                           </button>
                         </div>

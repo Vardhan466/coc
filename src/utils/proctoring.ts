@@ -12,6 +12,20 @@ export interface CameraErrorInfo {
   message: string;
 }
 
+export interface CameraEligibilityInput {
+  status: CameraProctoringStatus;
+  stream: MediaStream | null | undefined;
+}
+
+/**
+ * Candidate is eligible to launch any proctored test strictly once the camera feed is opened
+ * (`status === 'active'` with a valid MediaStream), even if the camera is not focused,
+ * centered, or sharp. Starting without a camera is disallowed.
+ */
+export function isCandidateEligibleForTestStart({ status, stream }: CameraEligibilityInput): boolean {
+  return status === 'active' && Boolean(stream);
+}
+
 export function mapCameraAccessError(err: unknown): CameraErrorInfo {
   const name =
     typeof err === 'object' && err !== null && 'name' in err
@@ -25,9 +39,9 @@ export function mapCameraAccessError(err: unknown): CameraErrorInfo {
   if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
     return {
       status: 'error',
-      title: 'Camera Permission Denied',
+      title: 'Camera Permission Required',
       message:
-        'Browser camera access was denied. Allow camera access in site settings to enable video monitoring, or continue with tab-switch proctoring.',
+        'Browser camera access was denied. Please allow camera permission in site settings and click Retry Camera Access to enter the test.',
     };
   }
 
@@ -36,7 +50,7 @@ export function mapCameraAccessError(err: unknown): CameraErrorInfo {
       status: 'error',
       title: 'No Camera Detected',
       message:
-        'No active webcam device was found on this device. You can retry after connecting a camera or continue with tab-switch monitoring.',
+        'No active webcam device was found. Connect or enable a camera (no autofocus required) and click Retry Camera Access to start the test.',
     };
   }
 
@@ -45,7 +59,7 @@ export function mapCameraAccessError(err: unknown): CameraErrorInfo {
       status: 'error',
       title: 'Camera Busy',
       message:
-        'Your camera appears to be in use by another application. Close the other app and click Retry Camera.',
+        'Your camera appears to be in use by another application. Close the other app and click Retry Camera Access.',
     };
   }
 
@@ -54,7 +68,7 @@ export function mapCameraAccessError(err: unknown): CameraErrorInfo {
     title: 'Camera Unavailable',
     message:
       msg ||
-      'Unable to initialize live camera feed right now. Anti-cheat tab-switch monitoring remains active.',
+      'Unable to open live camera feed right now. Opening your camera is required before starting the test.',
   };
 }
 
@@ -85,15 +99,15 @@ export function getProctoringBadgeMeta(status: CameraProctoringStatus): {
     case 'error':
     case 'unsupported':
       return {
-        label: 'Tab-Switch Monitor Only',
+        label: 'Camera Required',
         sublabel: 'Camera unavailable',
         isLiveCamera: false,
       };
     case 'off':
     default:
       return {
-        label: 'Tab-Switch Monitor Active',
-        sublabel: 'Camera not enabled',
+        label: 'Camera Pending',
+        sublabel: 'Open camera to enter test',
         isLiveCamera: false,
       };
   }

@@ -1,3 +1,5 @@
+import type { TelemetryReport } from './exam.ts';
+
 export type UserRole = 'student' | 'contentAdmin' | 'analyst' | 'superAdmin';
 
 export type ExamTarget = 
@@ -98,8 +100,11 @@ export interface TestPaper {
   scheduledWindowMinutes?: number;
   category?: string;
   creatorEmail?: string;
+  createdByRole?: UserRole;
   createdAt?: string;
+  syncedToServer?: boolean;
   isSpeedPractice?: boolean;
+  isDemoPractice?: boolean;
 }
 
 export interface AttemptAnswer {
@@ -140,7 +145,7 @@ export interface Attempt {
     tabSwitches: number;
     focusLosses: number;
   };
-  telemetry?: import('./exam').TelemetryReport;
+  telemetry?: TelemetryReport;
   isDisqualified?: boolean;
   disqualificationReason?: string;
   skillTier?: SkillTier;
@@ -163,8 +168,8 @@ export interface OverallProgressEntry {
   dataSource: DataSource;
 }
 
-export * from './exam';
-export * from './aiSystem';
+export * from './exam.ts';
+export * from './aiSystem.ts';
 
 export interface QuestionAnalytic {
   questionId: string;
@@ -241,11 +246,11 @@ export interface DiagnosticResult {
 
 export interface SmartTriggerNotification {
   id: string;
-  type: 'rank_drop' | 'streak_risk' | 'streak_freeze' | 'referral_unlock' | 'mistake_leak';
+  type: 'rank_drop' | 'referral_unlock' | 'mistake_leak' | 'buy_plan' | 'low_tests';
   title: string;
   message: string;
   actionLabel: string;
-  targetTab: 'tests' | 'results' | 'progress' | 'practice' | 'profile';
+  targetTab: 'tests' | 'results' | 'progress' | 'profile' | 'plans';
   createdAt: string;
   read: boolean;
 }

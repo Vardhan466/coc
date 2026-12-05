@@ -18,8 +18,10 @@ import {
   updateDoc,
   deleteDoc,
   getDoc,
+  getDocs,
   collection,
   query,
+  where,
   limit,
   onSnapshot,
   serverTimestamp,
@@ -37,6 +39,7 @@ import {
   AuditLogEntry,
   SpeedPracticeSessionRecord,
 } from '../types';
+import type { CouponCodeRecord } from '../types/grandTest';
 import { generateRandomStudentId } from './scoring';
 import { toPublicLeaderboardEntry } from './dailyLeaderboard';
 import {
@@ -46,6 +49,7 @@ import {
   sanitizeCandidateName,
   sanitizeStudentIdForRules,
 } from './googleAuthHelpers';
+import { syncStudentDirectoryRecord } from './aiApiClient';
 
 export interface FirebaseAuthResult {
   success: boolean;
@@ -106,6 +110,8 @@ export async function syncUserProfileToFirestore(
       district: safeDistrict.slice(0, 80),
       targetExam: (profile.examTarget || 'SSC CGL / CHSL').slice(0, 80),
       batch: (profile.subscription?.plan || 'Pro Daily Pass').slice(0, 80),
+      preferredLang:
+        profile.language === 'te' || profile.language === 'hi' ? profile.language : 'en',
       updatedAt: serverTimestamp(),
     };
 
@@ -121,28 +127,27 @@ export async function syncUserProfileToFirestore(
     if (profile.referralCode) {
       mutableFields.referralCode = profile.referralCode.slice(0, 64);
     }
-    if (profile.referredBy) {
-      mutableFields.referredBy = profile.referredBy.slice(0, 64);
-    }
     if (Array.isArray(profile.badges)) {
       mutableFields.badges = profile.badges
         .filter((b): b is string => typeof b === 'string' && b.trim().length > 0)
         .slice(0, 25);
     }
 
+    const existingRole = existingSnap.exists() ? (existingSnap.data()?.role as UserRole | undefined) : undefined;
+    const normalizedRole: UserRole =
+      existingRole && ['student', 'contentAdmin', 'analyst', 'superAdmin'].includes(existingRole)
+        ? existingRole
+        : 'student';
+
     if (existingSnap.exists()) {
-      await updateDoc(userRef, mutableFields);
+      await updateDoc(userRef, { ...mutableFields });
     } else {
-      const tokenEmail = (auth.currentUser.email || safeEmail).trim().toLowerCase();
-      const normalizedRole =
-        auth.currentUser.emailVerified && tokenEmail === 'ssuspect542@gmail.com'
-          ? 'superAdmin'
-          : 'student';
       await setDoc(userRef, {
         id: profile.uid,
         studentId: safeStudentId,
         email: safeEmail,
         role: normalizedRole,
+        ...(profile.referredBy ? { referredBy: profile.referredBy.slice(0, 64) } : {}),
         createdAt: serverTimestamp(),
         ...mutableFields,
       });
@@ -177,7 +182,8 @@ export async function getUserProfileFromFirestore(userId: string): Promise<UserP
         country: 'India',
       },
       examTarget: data.targetExam || 'SSC CGL / CHSL',
-      language: 'en',
+      language:
+        data.preferredLang === 'te' || data.preferredLang === 'hi' ? data.preferredLang : 'en',
       profileComplete: true,
       role: (data.role as UserRole) || 'student',
       createdAt: toIsoString(data.createdAt),
@@ -212,6 +218,7 @@ export async function signUpWithFirebase(
     examTarget: any;
   }
 ): Promise<FirebaseAuthResult> {
+  interactiveAuthDepth += 1;
   try {
     const cred = await createUserWithEmailAndPassword(auth, email.trim(), pass);
     const uid = cred.user.uid;
@@ -243,6 +250,8 @@ export async function signUpWithFirebase(
       },
     };
 
+    void syncStudentDirectoryRecord(newProfile);
+
     if (!cred.user.emailVerified) {
       try {
         await sendEmailVerification(cred.user);
@@ -269,26 +278,39 @@ export async function signUpWithFirebase(
       return {
         success: false,
         isProviderDisabled: true,
+        errorCode: code,
         error:
-          'Firebase Email/Password provider is not yet enabled in the Firebase Console. Use Google Sign-In below or enable Email/Password in Firebase Console.',
+          'Firebase Email/Password sign-up is disabled in the Firebase Console. Click "Sign up with Google" above for instant registration, or enable Email/Password in Firebase Console -> Authentication -> Sign-in method.',
       };
     }
     if (code === 'auth/email-already-in-use') {
       return {
         success: false,
+        errorCode: code,
         error: 'An account with this email address already exists. Please sign in.',
+      };
+    }
+    if (code === 'auth/invalid-email') {
+      return {
+        success: false,
+        errorCode: code,
+        error: 'Please enter a valid email address.',
       };
     }
     if (code === 'auth/weak-password') {
       return {
         success: false,
+        errorCode: code,
         error: 'Password should be at least 6 characters long.',
       };
     }
     return {
       success: false,
+      errorCode: code,
       error: err?.message || 'Firebase sign-up failed. Please check credentials.',
     };
+  } finally {
+    interactiveAuthDepth = Math.max(0, interactiveAuthDepth - 1);
   }
 }
 
@@ -296,6 +318,7 @@ export async function signUpWithFirebase(
  * Sign In with Email & Password
  */
 export async function signInWithFirebase(email: string, pass: string): Promise<FirebaseAuthResult> {
+  interactiveAuthDepth += 1;
   try {
     const cred = await signInWithEmailAndPassword(auth, email.trim(), pass);
     const uid = cred.user.uid;
@@ -328,7 +351,7 @@ export async function signInWithFirebase(email: string, pass: string): Promise<F
         examTarget: 'SSC CGL / CHSL',
         language: 'en',
         profileComplete: true,
-        role: isVerified && normalizedEmail === 'ssuspect542@gmail.com' ? 'superAdmin' : 'student',
+        role: 'student',
         createdAt: new Date().toISOString(),
         dpdpConsent: true,
         subscription: {
@@ -343,6 +366,10 @@ export async function signInWithFirebase(email: string, pass: string): Promise<F
       }
     }
 
+    if (profile.role === 'student') {
+      void syncStudentDirectoryRecord(profile);
+    }
+
     return {
       success: true,
       user: profile,
@@ -354,20 +381,25 @@ export async function signInWithFirebase(email: string, pass: string): Promise<F
       return {
         success: false,
         isProviderDisabled: true,
+        errorCode: code,
         error:
-          'Firebase Email/Password provider is not enabled in Firebase Console. Please enable Email/Password or use Google Sign-In below.',
+          'Firebase Email/Password sign-in is disabled in the Firebase Console. Use "Sign in with Google" above or enable Email/Password in Firebase Console -> Authentication -> Sign-in method.',
       };
     }
     if (code === 'auth/user-not-found' || code === 'auth/wrong-password' || code === 'auth/invalid-credential') {
       return {
         success: false,
+        errorCode: code,
         error: 'Invalid email or password. Please verify and try again.',
       };
     }
     return {
       success: false,
+      errorCode: code,
       error: err?.message || 'Firebase sign-in failed.',
     };
+  } finally {
+    interactiveAuthDepth = Math.max(0, interactiveAuthDepth - 1);
   }
 }
 
@@ -466,6 +498,10 @@ async function finalizeGoogleUser(
     }
   }
 
+  if (profile.role === 'student') {
+    void syncStudentDirectoryRecord(profile);
+  }
+
   return {
     success: true,
     user: profile,
@@ -478,9 +514,11 @@ async function finalizeGoogleUser(
 
 function buildGoogleAuthErrorResult(err: unknown): FirebaseAuthResult {
   const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
+  const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
   const formatted = formatGoogleAuthError(err, {
     isEmbeddedIframe: isInEmbeddedIframe(),
     hostname,
+    isOffline,
   });
 
   return {
@@ -492,6 +530,79 @@ function buildGoogleAuthErrorResult(err: unknown): FirebaseAuthResult {
     shouldShowConsoleHint: formatted.shouldShowConsoleHint,
     isProviderDisabled: formatted.code === 'auth/operation-not-allowed',
   };
+}
+
+/**
+ * Preloads Google's GAPI iframe loader when the Auth modal opens so mobile 4G/Wi-Fi
+ * connections do not expire Firebase Auth's 5s popup iframe ping timeout on click.
+ */
+export function prewarmGoogleAuthPopup(): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+
+  try {
+    const win = window as unknown as {
+      gapi?: {
+        load?: (name: string, opts: { callback?: () => void; ontimeout?: () => void; timeout?: number }) => void;
+        iframes?: { Iframe?: unknown };
+      };
+    };
+
+    if (win.gapi?.iframes?.Iframe) return;
+    if (win.gapi?.load) {
+      win.gapi.load('gapi.iframes', { callback: () => {}, ontimeout: () => {}, timeout: 12000 });
+      return;
+    }
+
+    const existing = document.querySelector('script[data-coc-gapi="1"]');
+    if (existing) return;
+
+    const script = document.createElement('script');
+    script.src = 'https://apis.google.com/js/api.js';
+    script.async = true;
+    script.defer = true;
+    script.dataset.cocGapi = '1';
+    script.onload = () => {
+      try {
+        win.gapi?.load?.('gapi.iframes', {
+          callback: () => {},
+          ontimeout: () => {},
+          timeout: 12000,
+        });
+      } catch {
+        // Non-fatal
+      }
+    };
+    script.onerror = () => {
+      // Non-fatal; Firebase SDK handles fallback error path
+    };
+    document.head.appendChild(script);
+  } catch {
+    // Ignore preload issues
+  }
+}
+
+async function canReachFirebaseAuthEndpoint(): Promise<boolean> {
+  if (typeof fetch === 'undefined' || !auth.config?.authDomain) return false;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? window.setTimeout(() => controller.abort(), 3500) : null;
+  try {
+    await fetch(`https://${auth.config.authDomain}/__/auth/handler`, {
+      method: 'GET',
+      mode: 'no-cors',
+      cache: 'no-store',
+      signal: controller?.signal,
+    });
+    return true;
+  } catch {
+    return false;
+  } finally {
+    if (timer !== null) {
+      window.clearTimeout(timer);
+    }
+  }
 }
 
 let interactiveAuthDepth = 0;
@@ -507,17 +618,30 @@ export function isInteractiveFirebaseAuthActive(): boolean {
 
 /**
  * Sign in or Sign up with Google via Firebase Auth Popup (primary flow for AI Studio & web browsers).
+ * Automatically falls back to top-level redirect when mobile browsers block or timeout the popup iframe.
  */
 export async function signInWithFirebaseGoogle(
   signupContext?: GoogleSignupContext
 ): Promise<FirebaseAuthResult> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return buildGoogleAuthErrorResult({ code: 'auth/network-request-failed' });
+  }
+
   interactiveAuthDepth += 1;
   try {
     const provider = createGoogleProvider();
     const cred: UserCredential = await signInWithPopup(auth, provider);
     const additionalInfo = getAdditionalUserInfo(cred);
     return await finalizeGoogleUser(cred.user, additionalInfo?.isNewUser, signupContext);
-  } catch (err) {
+  } catch (err: any) {
+    const code = String(err?.code || '');
+    if (
+      (code === 'auth/network-request-failed' || code === 'auth/internal-error') &&
+      !isInEmbeddedIframe() &&
+      (await canReachFirebaseAuthEndpoint())
+    ) {
+      return await signInWithFirebaseGoogleRedirect(signupContext);
+    }
     return buildGoogleAuthErrorResult(err);
   } finally {
     interactiveAuthDepth = Math.max(0, interactiveAuthDepth - 1);
@@ -798,7 +922,11 @@ export function subscribeToScheduledTests(
 ): () => void {
   if (!auth.currentUser) return () => {};
   const path = 'scheduled_tests';
-  const q = query(collection(db, path), limit(50));
+  const q = query(
+    collection(db, path),
+    where('status', 'in', ['scheduled', 'live', 'closed', 'published', 'draft', 'validated']),
+    limit(50)
+  );
   return onSnapshot(
     q,
     (snapshot) => {
@@ -826,13 +954,15 @@ export function subscribeToScheduledTests(
           totalSubscribers: 0,
           dataSource: 'firestore',
           isCustomScheduled: !isDaily,
+          createdByRole: !isDaily ? 'superAdmin' : undefined,
+          creatorEmail: !isDaily ? 'admin@coc.in' : undefined,
           scheduledDate: data.scheduledDate,
           scheduledStartTime: data.scheduledStartTime,
           scheduledEndTime: data.scheduledEndTime,
           windowMinutes: 30,
         };
       });
-      onData(items);
+      onData(items.filter((t) => t.isCustomScheduled));
     },
     (error) => {
       if (onError) onError(error);
@@ -1076,6 +1206,135 @@ export async function saveSpeedPracticeSessionToFirestore(
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+/**
+ * Fetch joined student profiles from Firestore /users (Admin only per firestore.rules)
+ */
+export async function fetchAllStudentsFromFirestore(): Promise<{
+  students: UserProfile[];
+  error?: string;
+}> {
+  if (!auth.currentUser) {
+    return { students: [] };
+  }
+  const path = 'users';
+  try {
+    const q = query(collection(db, path), limit(500));
+    const snap = await getDocs(q);
+    const students: UserProfile[] = snap.docs
+      .map((d) => {
+        const data = d.data();
+        const uid = String(data.id || d.id);
+        return {
+          uid,
+          studentId: String(data.studentId || uid),
+          fullName: String(data.name || 'Student Candidate'),
+          email: String(data.email || ''),
+          phone: String(data.phone || ''),
+          address: {
+            local: `${data.district || ''}, ${data.state || ''}`,
+            district: String(data.district || ''),
+            state: String(data.state || ''),
+            country: 'India',
+          },
+          examTarget: (data.targetExam || 'SSC CGL / CHSL') as UserProfile['examTarget'],
+          language: 'en' as const,
+          profileComplete: true,
+          role: ((data.role as UserRole) || 'student'),
+          createdAt: toIsoString(data.createdAt),
+          dpdpConsent: true,
+          skillTier: data.skillTier,
+          badges: Array.isArray(data.badges) ? data.badges : undefined,
+          subscription: {
+            isActive: true,
+            plan: 'Pro Daily Pass' as const,
+            validUntil: '2026-12-31T23:59:59Z',
+            consecutiveMissedDays: 0,
+          },
+        };
+      })
+      .filter((u) => u.role === 'student');
+
+    return { students };
+  } catch (error) {
+    console.warn('Firestore /users admin list read failed:', error);
+    return {
+      students: [],
+      error:
+        error instanceof Error
+          ? error.message
+          : 'Could not read cloud student directory for this admin account.',
+    };
+  }
+}
+
+/**
+ * Persist or delete Admin coupon records in Firestore (/coupons/{couponId})
+ */
+export async function saveCouponToFirestore(coupon: CouponCodeRecord): Promise<void> {
+  if (!canWriteCloud() || !auth.currentUser) return;
+  const safeId = (coupon.id || `cpn_${Date.now()}`).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
+  const path = `coupons/${safeId}`;
+  try {
+    const ref = doc(db, path);
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      await updateDoc(ref, {
+        discountInr: coupon.discountInr,
+        applicablePlans: coupon.applicablePlans,
+        expiresAt: coupon.expiresAt,
+        isActive: coupon.isActive,
+        usageCount: coupon.usageCount || 0,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        id: safeId,
+        code: coupon.code,
+        discountInr: coupon.discountInr,
+        applicablePlans: coupon.applicablePlans,
+        expiresAt: coupon.expiresAt,
+        isActive: coupon.isActive,
+        usageCount: coupon.usageCount || 0,
+        createdBy: auth.currentUser.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    console.warn('Firestore coupon sync skipped:', error);
+  }
+}
+
+export async function toggleCouponInFirestore(
+  couponId: string,
+  isActive: boolean,
+  expiresAt?: string
+): Promise<void> {
+  if (!canWriteCloud() || !auth.currentUser) return;
+  const safeId = couponId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
+  const path = `coupons/${safeId}`;
+  try {
+    await updateDoc(doc(db, path), {
+      isActive,
+      ...(expiresAt ? { expiresAt } : {}),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    console.warn('Firestore coupon toggle skipped:', error);
+  }
+}
+
+export async function deleteCouponFromFirestore(couponId: string): Promise<void> {
+  if (!canWriteCloud() || !auth.currentUser) return;
+  const safeId = couponId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
+  const path = `coupons/${safeId}`;
+  try {
+    await deleteDoc(doc(db, path));
+  } catch (error) {
+    console.warn('Firestore coupon delete skipped:', error);
   }
 }
 

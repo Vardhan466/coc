@@ -28,7 +28,6 @@ export interface FormattedGoogleAuthError {
 }
 
 export const BUILT_IN_LOCAL_ACCOUNT_UIDS = new Set<string>([
-  'demo_user_001',
   'user_super_admin_01',
   'user_content_admin_02',
   'user_analyst_03',
@@ -70,14 +69,10 @@ export function extractGoogleEmail(seed: Pick<GoogleAuthUserSeed, 'email' | 'pro
 }
 
 export function resolveFirebaseRoleFromEmail(
-  email: string,
-  emailVerified: boolean,
+  _email: string,
+  _emailVerified: boolean,
   existingRole?: UserRole
 ): UserRole {
-  const normalized = email.trim().toLowerCase();
-  if (emailVerified && normalized === 'ssuspect542@gmail.com') {
-    return 'superAdmin';
-  }
   if (existingRole && ['student', 'contentAdmin', 'analyst', 'superAdmin'].includes(existingRole)) {
     return existingRole;
   }
@@ -190,13 +185,14 @@ export function buildUserProfileFromGoogleAuth(params: {
 
 export function formatGoogleAuthError(
   err: unknown,
-  context: { isEmbeddedIframe?: boolean; hostname?: string } = {}
+  context: { isEmbeddedIframe?: boolean; hostname?: string; isOffline?: boolean } = {}
 ): FormattedGoogleAuthError {
   const errObj = (err && typeof err === 'object' ? err : {}) as { code?: string; message?: string };
   const code = String(errObj.code || '');
   const rawMessage = err instanceof Error ? err.message : String(errObj.message || '');
   const isIframe = Boolean(context.isEmbeddedIframe);
   const hostname = context.hostname || 'this domain';
+  const isOffline = Boolean(context.isOffline);
 
   switch (code) {
     case 'auth/popup-closed-by-user':
@@ -250,13 +246,25 @@ export function formatGoogleAuthError(
         shouldShowConsoleHint: false,
       };
     case 'auth/network-request-failed':
+      if (isOffline) {
+        return {
+          code,
+          message: 'You appear to be offline. Reconnect to mobile data or Wi-Fi and tap Google Sign-In again.',
+          canRetryRedirect: false,
+          shouldSuggestNewTab: false,
+          shouldShowConsoleHint: false,
+        };
+      }
       return {
         code,
-        message: 'Network error reaching Google Authentication. Check internet connectivity or disable strict popup/tracker blockers.',
-        canRetryRedirect: false,
-        shouldSuggestNewTab: false,
+        message: isIframe
+          ? 'Google sign-in could not connect inside the embedded preview or mobile WebView (timed out or blocked by tracker settings). Open the app in a new browser tab or use Redirect Sign-In below.'
+          : 'Google sign-in popup timed out or was blocked by mobile browser tracker settings. Tap Retry via Full-Page Google Redirect below.',
+        canRetryRedirect: true,
+        shouldSuggestNewTab: isIframe,
         shouldShowConsoleHint: false,
       };
+    case 'auth/operation-not-supported-in-this-environment':
     case 'auth/internal-error':
     case 'auth/web-storage-unsupported':
       return {
@@ -266,6 +274,22 @@ export function formatGoogleAuthError(
           : 'Google sign-in encountered a browser storage or popup error. Please enable cookies/storage and retry.',
         canRetryRedirect: !isIframe,
         shouldSuggestNewTab: isIframe,
+        shouldShowConsoleHint: false,
+      };
+    case 'auth/too-many-requests':
+      return {
+        code,
+        message: 'Too many authentication attempts. Please wait a minute and try again.',
+        canRetryRedirect: false,
+        shouldSuggestNewTab: false,
+        shouldShowConsoleHint: false,
+      };
+    case 'auth/user-disabled':
+      return {
+        code,
+        message: 'This Google account has been disabled in Firebase Authentication. Contact the administrator.',
+        canRetryRedirect: false,
+        shouldSuggestNewTab: false,
         shouldShowConsoleHint: false,
       };
     default:

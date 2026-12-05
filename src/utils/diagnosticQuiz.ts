@@ -1,6 +1,7 @@
 import { DiagnosticResponseItem, DiagnosticResult, Question, SkillTier, SubjectTag } from '../types';
 import { calculateScore } from './scoring';
 import { calculateSkillTier } from './gamification';
+import { balanceQuestionSetOptions } from './questionOptions';
 
 /**
  * Selects 3 balanced high-signal diagnostic questions (Quant + Reasoning + GA)
@@ -13,9 +14,17 @@ export function getDiagnosticQuestions(questionBank: Question[]): Question[] {
 
   const selected = [ga, quant, reasoning].filter(Boolean) as Question[];
   if (selected.length === 3) {
-    return selected.map((q, idx) => ({ ...q, qIndex: idx }));
+    return balanceQuestionSetOptions(selected, 'diagnostic_3q_v2').map((q, idx) => ({
+      ...q,
+      qIndex: idx,
+    }));
   }
-  return questionBank.slice(0, 3).map((q, idx) => ({ ...q, qIndex: idx }));
+  return balanceQuestionSetOptions(questionBank.slice(0, 3), 'diagnostic_3q_fallback_v2').map(
+    (q, idx) => ({
+      ...q,
+      qIndex: idx,
+    })
+  );
 }
 
 export interface DiagnosticSubmissionItem {

@@ -24,9 +24,10 @@ import {
   updateAIConfig,
 } from './store.ts';
 import { generateAndAttachDailyTopicMCQs } from './dailyExamRunner.ts';
-import { callActiveAIChatCompletion, generateAIMCQBatch } from './geminiService.ts';
+import { callActiveAIChatCompletion, generateExactAIMCQCount } from './geminiService.ts';
 import { getTodayIsoDateIST, getISTNowParts } from '../utils/istTime.ts';
 import { deduplicateQuestions } from '../utils/aiQuestionValidation.ts';
+import { balanceQuestionSetOptions } from '../utils/questionOptions.ts';
 
 function extractNumber(text: string, pattern: RegExp, fallback: number): number {
   const match = pattern.exec(text);
@@ -426,8 +427,8 @@ export async function processAdminAIChatCommand(params: {
 
     if (isActiveProviderKeyConfigured()) {
       try {
-        const batch = await generateAIMCQBatch({
-          count,
+        const batch = await generateExactAIMCQCount({
+          targetCount: count,
           examCategory: category,
           subject,
           topic,
@@ -436,8 +437,9 @@ export async function processAdminAIChatCommand(params: {
           existingPool: state.questionPool,
         });
         if (batch.accepted.length > 0) {
-          questionsForTest = batch.accepted;
-          state.questionPool = [...batch.accepted, ...state.questionPool];
+          const acceptedAi = batch.accepted.slice(0, count);
+          questionsForTest = acceptedAi;
+          state.questionPool = [...acceptedAi, ...state.questionPool];
           saveStoreState(state);
         }
       } catch (err) {
@@ -447,9 +449,15 @@ export async function processAdminAIChatCommand(params: {
 
     if (questionsForTest.length < count) {
       const matched = state.questionPool.filter(
-        (q) => q.subject === subject || q.topic.toLowerCase().includes(topic.toLowerCase())
+        (q) =>
+          !questionsForTest.some((existing) => existing.id === q.id) &&
+          (q.subject === subject || q.topic.toLowerCase().includes(topic.toLowerCase()))
       );
-      const rest = state.questionPool.filter((q) => !matched.some((m) => m.id === q.id));
+      const rest = state.questionPool.filter(
+        (q) =>
+          !questionsForTest.some((existing) => existing.id === q.id) &&
+          !matched.some((m) => m.id === q.id)
+      );
       const pool = [...matched, ...rest];
       const needed = count - questionsForTest.length;
       questionsForTest = [...questionsForTest, ...pool.slice(0, needed)];
@@ -481,20 +489,23 @@ export async function processAdminAIChatCommand(params: {
       dataSource: 'local',
       category: `${category} Assessment`,
       isCustomScheduled: true,
+      isSpeedPractice: false,
       scheduledStartTime: startTime,
       scheduledWindowMinutes: 30,
       scheduledDate: examDate,
       createdAt: new Date().toISOString(),
-      creatorEmail: adminEmail,
+      createdByRole: 'superAdmin',
+      creatorEmail: adminEmail || 'admin@coc.in',
+      syncedToServer: true,
     };
 
-    addScheduledTest(newPaper);
+    const savedPaper = addScheduledTest(newPaper);
 
     const action: AdminAIChatAction = {
       type: 'schedule_test',
       title: 'Special Exam Scheduled',
-      summary: `Scheduled "${newPaper.title}" for ${examDate} at ${startTime} IST with ${newPaper.totalQuestions} questions.`,
-      scheduledTest: newPaper,
+      summary: `Scheduled "${savedPaper.title}" for ${examDate} at ${startTime} IST with ${savedPaper.totalQuestions} questions.`,
+      scheduledTest: savedPaper,
     };
 
     return {
@@ -514,8 +525,8 @@ export async function processAdminAIChatCommand(params: {
     let generated: AIMCQQuestion[] = [];
     if (isActiveProviderKeyConfigured()) {
       try {
-        const batch = await generateAIMCQBatch({
-          count,
+        const batch = await generateExactAIMCQCount({
+          targetCount: count,
           examCategory: category,
           subject,
           topic,
@@ -523,7 +534,7 @@ export async function processAdminAIChatCommand(params: {
           operation: 'generate_mcqs',
           existingPool: state.questionPool,
         });
-        generated = batch.accepted;
+        generated = batch.accepted.slice(0, count);
       } catch (err) {
         console.warn('AI question generation fell back to sample batch:', err);
       }
@@ -568,9 +579,14 @@ export async function processAdminAIChatCommand(params: {
         approvedAt: nowIso,
         approvedBy: adminEmail,
       }));
+      generated = balanceQuestionSetOptions(generated, `${topic}:${stamp}`);
     }
 
-    const deduped = deduplicateQuestions(generated, state.questionPool);
+    const balancedGenerated = balanceQuestionSetOptions(
+      generated,
+      `${topic}:admin_chat:${generated.length}`
+    );
+    const deduped = deduplicateQuestions(balancedGenerated, state.questionPool);
     state.questionPool = [...deduped.unique, ...state.questionPool];
     saveStoreState(state);
 

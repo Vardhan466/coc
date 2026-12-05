@@ -7,8 +7,6 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import {
   Attempt,
   AuditLogEntry,
-  DiagnosticResult,
-  LanguageCode,
   PreviousYearPaper,
   QuestionAnalytic,
   SmartTriggerNotification,
@@ -34,7 +32,9 @@ import {
   saveLocalRealLeaderboardAttempt,
 } from './utils/dailyLeaderboard';
 import { addMistakesFromAttempt } from './utils/errorBookStorage';
-import { getISTNowParts, getTodayIsoDateIST } from './utils/istTime';
+import { recordDemoPracticeAttempt } from './utils/demoTestEngine';
+import { balanceQuestionSetOptions } from './utils/questionOptions';
+import { getISTNowParts, getTodayIsoDateIST, isDailyExamWindowLive } from './utils/istTime';
 import { getUploadedPQPs, saveUploadedPQPs } from './utils/keySheetStorage';
 import {
   saveAttemptToFirestore,
@@ -49,9 +49,11 @@ import {
   completeGoogleRedirectSignIn,
   hydrateProfileForSignedInFirebaseUser,
   isInteractiveFirebaseAuthActive,
-  saveSpeedPracticeSessionToFirestore,
   publishLeaderboardEntry,
   subscribeToDailyLeaderboard,
+  subscribeToScheduledTests,
+  saveScheduledTestToFirestore,
+  deleteScheduledTestFromFirestore,
 } from './utils/firebaseAuth';
 import { isBuiltInLocalAccountUid } from './utils/googleAuthHelpers';
 import { auth } from './firebase';
@@ -67,21 +69,44 @@ import {
   fetchPublicSystemConfig,
   fetchCurrentDailyExamPaper,
   gradeDailyExamServer,
-  fetchScheduledTests,
+  fetchScheduledTestsResult,
   createAdminScheduledTest,
   deleteAdminScheduledTest,
+  syncStudentDirectoryRecord,
+  fetchGrandTestWalletState,
+  startGrandTestServer,
+  submitGrandTestServer,
   type PublicSystemConfigResponse,
 } from './utils/aiApiClient';
+import {
+  isWeekdayMonToFri,
+  validateGrandTestScheduleDate,
+} from './utils/grandTestEngine';
+import {
+  EMPTY_WALLET_STATE,
+  consumeTestFromActiveSubscription,
+  hydrateWalletStateWithServer,
+  loadUserWalletState,
+  saveUserWalletState,
+  type UserWalletState,
+} from './utils/subscriptionStore';
+import type { PlanCode } from './types/grandTest';
+import {
+  filterVisibleAdminScheduledTests,
+  isAdminAuthorizedForScheduledTests,
+  reconcileAdminScheduledTests,
+  stampAdminScheduledTestMetadata,
+} from './utils/scheduledTestsPolicy';
 import { evaluateDueNotifications } from './utils/notificationScheduler';
 import {
   dispatchAppNotification,
+  dismissAppNotificationsByPrefix,
   getNotificationPrefs,
   getSentNotificationLog,
   markNotificationSent,
 } from './utils/notifications';
 import {
   getSpeedPracticeSessions,
-  saveSpeedPracticeSession,
 } from './utils/speedPracticeStorage';
 import type {
   DailyExamScheduleConfig,
@@ -91,32 +116,40 @@ import {
   getStudentProgressForUser,
   saveStudentProgressForUser,
   recordTestAttemptInProgress,
-  mergeDiagnosticIntoProgress,
-  activateStreakFreezeForDate,
-  claimStreakMilestoneReward,
   EMPTY_STUDENT_PROGRESS,
 } from './utils/studentProgressStorage';
 
 import { Header } from './components/Header';
 import { BottomNav } from './components/BottomNav';
+import { Sidebar, type StudentNavTab } from './components/Sidebar';
+import { DashboardHeader } from './components/DashboardHeader';
+import { StudentBentoDashboard } from './components/StudentBentoDashboard';
+import {
+  SubjectsExplorerView,
+  AchievementsHubView,
+} from './components/SubjectsAndAchievementsView';
 import { TestsView } from './components/TestsView';
 import { ResultsView } from './components/ResultsView';
 import { ProgressView } from './components/ProgressView';
-import {
-  PracticeView,
-  type DifficultyFilter,
-  type PracticeSubTab,
-} from './components/PracticeView';
 import { ProfileView } from './components/ProfileView';
 import { ExamRunner } from './components/ExamRunner';
-import { AdminDashboard } from './components/AdminDashboard';
-import { SettingsModal, ThemeMode } from './components/SettingsModal';
+import { AdminDashboard, type AdminTabId } from './components/AdminDashboard';
+import { SettingsModal } from './components/SettingsModal';
 import { LandingPage } from './components/LandingPage';
 import { AuthModal } from './components/AuthModal';
-import { DiagnosticQuizModal } from './components/DiagnosticQuizModal';
 import { CustomTestResultsView } from './components/CustomTestResultsView';
 import { NotificationBanner } from './components/NotificationBanner';
 import { CameraProctoringModal } from './components/CameraProctoringModal';
+import { PlansModal } from './components/PlansModal';
+import { CheckoutModal } from './components/CheckoutModal';
+import { WalletModal } from './components/WalletModal';
+import {
+  EXIT_CONFIRM_WINDOW_MS,
+  pushNavHistoryEntry,
+  resolveAppBackNavigation,
+  type NavHistoryEntry,
+} from './utils/navigationHistory';
+import { X, LayoutDashboard, Clock, BookOpen, Trophy, Award, BarChart3, Settings, LogOut } from 'lucide-react';
 
 const getUserStorageId = (u?: UserProfile | null): string =>
   u?.uid || u?.studentId || 'guest';
@@ -143,8 +176,6 @@ export default function App() {
 
   const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
   const [authModalMode, setAuthModalMode] = useState<'login' | 'signup'>('login');
-  const [isDiagnosticOpen, setIsDiagnosticOpen] = useState<boolean>(false);
-  const [pendingDiagnosticResult, setPendingDiagnosticResult] = useState<DiagnosticResult | null>(null);
   const [incomingReferralCode] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
     try {
@@ -159,10 +190,21 @@ export default function App() {
     try {
       const stored = localStorage.getItem('coc_auth_user');
       if (stored) {
-        return JSON.parse(stored);
+        const parsed = JSON.parse(stored);
+        if (parsed && typeof parsed === 'object') {
+          return {
+            ...INITIAL_USER_PROFILE,
+            ...parsed,
+            address: {
+              ...INITIAL_USER_PROFILE.address,
+              ...(parsed.address && typeof parsed.address === 'object' ? parsed.address : {}),
+            },
+            language: 'en',
+          };
+        }
       }
     } catch {}
-    return INITIAL_USER_PROFILE;
+    return { ...INITIAL_USER_PROFILE, language: 'en' };
   });
 
   const isAuthenticatedRef = useRef(isAuthenticated);
@@ -179,10 +221,57 @@ export default function App() {
   const [readTriggerIds, setReadTriggerIds] = useState<string[]>(() =>
     loadReadNotificationIds(getUserStorageId(user))
   );
+  const [walletState, setWalletState] = useState<UserWalletState>(() =>
+    loadUserWalletState(getUserStorageId(user))
+  );
+  const [isPlansOpen, setIsPlansOpen] = useState<boolean>(false);
+  const [isWalletOpen, setIsWalletOpen] = useState<boolean>(false);
+  const [checkoutPlanCode, setCheckoutPlanCode] = useState<PlanCode | null>(null);
+  const [walletHydratedUid, setWalletHydratedUid] = useState<string | null>(null);
+  const notifiedBuyPlanKeyRef = useRef<string | null>(null);
+  const notifiedLowTestsKeyRef = useRef<string | null>(null);
+  const activeGrandTestAttemptIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     setReadTriggerIds(loadReadNotificationIds(activeUserId));
+    setWalletState(loadUserWalletState(activeUserId));
   }, [activeUserId]);
+
+  useEffect(() => {
+    if (!isAuthenticated || isAdminRole || !activeUserId || activeUserId === 'guest') return;
+    let cancelled = false;
+    void fetchGrandTestWalletState({
+      userId: activeUserId,
+      studentId: user.studentId,
+      fullName: user.fullName,
+      email: user.email,
+      referralCode: user.referralCode || user.studentId,
+      referredByCode: user.referredBy || incomingReferralCode || null,
+    })
+      .then((serverWallet) => {
+        if (!cancelled && serverWallet) {
+          setWalletState(hydrateWalletStateWithServer(activeUserId, serverWallet));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setWalletHydratedUid(activeUserId);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    isAuthenticated,
+    isAdminRole,
+    activeUserId,
+    user.studentId,
+    user.fullName,
+    user.email,
+    user.referralCode,
+    user.referredBy,
+    incomingReferralCode,
+  ]);
 
   const [currentSimulatedTime, setCurrentSimulatedTime] = useState<string>(
     () => getISTNowParts().hhmm
@@ -197,16 +286,57 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState<string>(() => {
     try {
-      return localStorage.getItem('coc_active_tab') || 'tests';
+      const saved = localStorage.getItem('coc_active_tab');
+      if (!saved || saved === 'practice') {
+        localStorage.removeItem('coc_practice_subtab');
+        localStorage.removeItem('coc_practice_topic');
+        if (saved === 'practice') localStorage.setItem('coc_active_tab', 'dashboard');
+        return 'dashboard';
+      }
+      return saved;
     } catch {
-      return 'tests';
+      return 'dashboard';
     }
   });
-  const [practiceSubTab, setPracticeSubTab] = useState<PracticeSubTab>('daily_mocks');
+  const [adminActiveTab, setAdminActiveTab] = useState<AdminTabId>(() => {
+    try {
+      return (localStorage.getItem('coc_active_admin_tab') as AdminTabId) || 'testManager';
+    } catch {
+      return 'testManager';
+    }
+  });
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
+  const [isDashboardModalOpen, setIsDashboardModalOpen] = useState<boolean>(false);
+  const [closeDashboardModalSignal, setCloseDashboardModalSignal] = useState<number>(0);
+  const [backToastMessage, setBackToastMessage] = useState<string | null>(null);
   const [publicConfig, setPublicConfig] = useState<PublicSystemConfigResponse | null>(null);
   const [speedSessions, setSpeedSessions] = useState<SpeedPracticeSessionRecord[]>(() =>
     getSpeedPracticeSessions(activeUserId)
   );
+
+  const navBackStackRef = useRef<NavHistoryEntry[]>([]);
+  const lastRootBackAtRef = useRef<number | null>(null);
+  const backToastTimerRef = useRef<number | null>(null);
+  const isAllowingExitRef = useRef<boolean>(false);
+
+  const showBackToast = useCallback((msg: string) => {
+    setBackToastMessage(msg);
+    if (backToastTimerRef.current !== null) {
+      window.clearTimeout(backToastTimerRef.current);
+    }
+    backToastTimerRef.current = window.setTimeout(() => {
+      setBackToastMessage(null);
+      backToastTimerRef.current = null;
+    }, EXIT_CONFIRM_WINDOW_MS);
+  }, []);
+
+  const clearBackToast = useCallback(() => {
+    if (backToastTimerRef.current !== null) {
+      window.clearTimeout(backToastTimerRef.current);
+      backToastTimerRef.current = null;
+    }
+    setBackToastMessage(null);
+  }, []);
 
   const scrollToTop = () => {
     if (typeof window !== 'undefined') {
@@ -214,7 +344,26 @@ export default function App() {
     }
   };
 
+  const persistAdminTab = useCallback((tab: AdminTabId) => {
+    setAdminActiveTab(tab);
+    try {
+      localStorage.setItem('coc_active_admin_tab', tab);
+    } catch {}
+  }, []);
+
   const handleSetActiveTab = (tab: string) => {
+    const prevEntry: NavHistoryEntry = {
+      tab: activeTab,
+      adminTab: isAdminRole ? adminActiveTab : undefined,
+    };
+    const nextEntry: NavHistoryEntry = {
+      tab,
+      adminTab: isAdminRole ? adminActiveTab : undefined,
+    };
+    navBackStackRef.current = pushNavHistoryEntry(navBackStackRef.current, prevEntry, nextEntry);
+    lastRootBackAtRef.current = null;
+    clearBackToast();
+
     setViewingCustomResultTest(null);
     setActiveTab(tab);
     scrollToTop();
@@ -223,124 +372,93 @@ export default function App() {
     } catch {}
   };
 
+  const handleAdminTabSelect = (nextAdminTab: AdminTabId) => {
+    if (nextAdminTab !== adminActiveTab) {
+      const prevEntry: NavHistoryEntry = {
+        tab: activeTab,
+        adminTab: adminActiveTab,
+      };
+      const nextEntry: NavHistoryEntry = {
+        tab: activeTab,
+        adminTab: nextAdminTab,
+      };
+      navBackStackRef.current = pushNavHistoryEntry(navBackStackRef.current, prevEntry, nextEntry);
+      lastRootBackAtRef.current = null;
+      clearBackToast();
+    }
+    persistAdminTab(nextAdminTab);
+  };
+
   // Settings modal state
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
-  // Global Theme Mode ('light' | 'dark' | 'system')
-  const [theme, setTheme] = useState<ThemeMode>(() => {
+  // Enforce Light Mode only
+  useEffect(() => {
+    document.documentElement.classList.remove('dark');
     try {
-      const stored = localStorage.getItem('coc_theme');
-      if (stored === 'dark' || stored === 'light' || stored === 'system') {
-        return stored;
+      localStorage.removeItem('coc_theme');
+    } catch {}
+  }, []);
+
+  const serverSchedStateRef = useRef<{ ok: boolean; tests: TestPaper[] }>({
+    ok: false,
+    tests: [],
+  });
+  const firestoreSchedStateRef = useRef<{ active: boolean; tests: TestPaper[] }>({
+    active: false,
+    tests: [],
+  });
+
+  const persistLocalCustomTests = (tests: TestPaper[]) => {
+    try {
+      const validCustom = filterVisibleAdminScheduledTests(tests);
+      if (validCustom.length === 0) {
+        localStorage.removeItem('coc_custom_tests');
+      } else {
+        localStorage.setItem('coc_custom_tests', JSON.stringify(validCustom));
       }
     } catch {}
-    return 'light';
-  });
-
-  const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    try {
-      const stored = localStorage.getItem('coc_theme');
-      if (stored === 'dark') return true;
-      if (stored === 'system') return window.matchMedia('(prefers-color-scheme: dark)').matches;
-    } catch {}
-    return false;
-  });
-
-  useEffect(() => {
-    const root = document.documentElement;
-    const computeDark = () => {
-      if (theme === 'dark') return true;
-      if (theme === 'light') return false;
-      return window.matchMedia('(prefers-color-scheme: dark)').matches;
-    };
-
-    const isDark = computeDark();
-    setIsDarkMode(isDark);
-
-    if (isDark) {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
-    }
-
-    try {
-      localStorage.setItem('coc_theme', theme);
-    } catch {}
-
-    if (theme === 'system') {
-      const mq = window.matchMedia('(prefers-color-scheme: dark)');
-      const listener = (e: MediaQueryListEvent) => {
-        setIsDarkMode(e.matches);
-        if (e.matches) {
-          root.classList.add('dark');
-        } else {
-          root.classList.remove('dark');
-        }
-      };
-      mq.addEventListener('change', listener);
-      return () => mq.removeEventListener('change', listener);
-    }
-  }, [theme]);
-
-  const handleToggleTheme = () => {
-    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   };
 
-  // Initial Sample Custom Scheduled Test (for immediate out-of-the-box experience)
-  const todayIstIso = getTodayIsoDateIST();
-  const defaultSampleCustomTest: TestPaper = {
-    id: 'custom_test_2026_evening',
-    testCode: 'COC-SCHED-01',
-    title: 'Special 8:30 PM Reasoning & Quantitative Speed Sprint',
-    description: 'Ad-hoc timed challenge scheduled by Dr. K. Srinivas. 30 questions under strict 10s rule. Independent scorecard.',
-    category: 'Special Practice Drill',
-    date: todayIstIso,
-    windowStart: '20:30',
-    windowEnd: '21:00',
-    scheduledDate: todayIstIso,
-    scheduledStartTime: '20:30',
-    scheduledEndTime: '21:00',
-    windowMinutes: 30,
-    answerKeyReleaseTime: '21:00',
-    totalQuestions: 30,
-    totalDurationSeconds: 300,
-    questionDurationSeconds: 10,
-    status: 'scheduled',
-    questions: SAMPLE_40_QUESTIONS.slice(0, 30),
-    lockedForEditing: false,
-    totalSubscribers: 1420,
-    isCustomScheduled: true,
-  };
-
+  // Start strictly with Daily Exam only; custom scheduled exams appear ONLY when admin creates them.
   const [testPapers, setTestPapers] = useState<TestPaper[]>(() => {
     try {
       const stored = localStorage.getItem('coc_custom_tests');
       if (stored) {
         const parsed = JSON.parse(stored);
-        return [INITIAL_TEST_PAPERS[0], ...parsed];
+        const validStored = Array.isArray(parsed)
+          ? filterVisibleAdminScheduledTests(parsed)
+          : [];
+        if (validStored.length > 0) {
+          return [INITIAL_TEST_PAPERS[0], ...validStored];
+        }
+        localStorage.removeItem('coc_custom_tests');
       }
     } catch {}
-    return [INITIAL_TEST_PAPERS[0], defaultSampleCustomTest];
+    return [INITIAL_TEST_PAPERS[0]];
   });
 
   const refreshServerExamState = useCallback(async () => {
     try {
-      const [pubCfg, dailyPaper, serverSchedTests] = await Promise.all([
+      const [pubCfg, dailyPaper, schedRes] = await Promise.all([
         fetchPublicSystemConfig().catch(() => null),
         fetchCurrentDailyExamPaper().catch(() => null),
-        fetchScheduledTests().catch(() => []),
+        fetchScheduledTestsResult(),
       ]);
       if (pubCfg) {
         setPublicConfig(pubCfg);
       }
+      serverSchedStateRef.current = schedRes;
+
       setTestPapers((prev) => {
-        const localCustom = prev.filter((p) => p.isCustomScheduled);
-        // Map to deduplicate by id
-        const map = new Map<string, TestPaper>();
-        localCustom.forEach((t) => map.set(t.id, t));
-        (serverSchedTests || []).forEach((t) => map.set(t.id, t));
-        const combinedCustom = Array.from(map.values());
+        const combinedCustom = reconcileAdminScheduledTests({
+          localTests: prev,
+          serverTests: schedRes.tests,
+          serverFetchOk: schedRes.ok,
+          firestoreTests: firestoreSchedStateRef.current.tests,
+          firestoreActive: firestoreSchedStateRef.current.active,
+        });
+        persistLocalCustomTests(combinedCustom);
 
         const basePrimary: TestPaper =
           dailyPaper && Array.isArray(dailyPaper.questions) && dailyPaper.questions.length > 0
@@ -370,16 +488,6 @@ export default function App() {
     [refreshServerExamState]
   );
 
-  const handleSaveSpeedSession = useCallback((rec: SpeedPracticeSessionRecord) => {
-    const currentUser = userRef.current;
-    const storageId = getUserStorageId(currentUser);
-    const next = saveSpeedPracticeSession(storageId, rec);
-    setSpeedSessions(next);
-    if (auth.currentUser && auth.currentUser.uid === currentUser?.uid) {
-      void saveSpeedPracticeSessionToFirestore(currentUser.uid, rec);
-    }
-  }, []);
-
   // Uploaded Previous Year Question Papers (PQP) Archive
   const [uploadedPQPs, setUploadedPQPs] = useState<PreviousYearPaper[]>(() => getUploadedPQPs());
 
@@ -394,6 +502,34 @@ export default function App() {
       },
       (err) => {
         console.warn('PQP Firestore sync skipped:', err);
+      }
+    );
+    return () => unsubscribe();
+  }, [isAuthenticated, user.uid]);
+
+  // Real-time Admin Scheduled Tests Firestore Sync
+  useEffect(() => {
+    if (!isAuthenticated || !auth.currentUser) {
+      firestoreSchedStateRef.current = { active: false, tests: [] };
+      return;
+    }
+    const unsubscribe = subscribeToScheduledTests(
+      (cloudSchedTests) => {
+        firestoreSchedStateRef.current = { active: true, tests: cloudSchedTests };
+        setTestPapers((prev) => {
+          const combinedCustom = reconcileAdminScheduledTests({
+            localTests: prev,
+            serverTests: serverSchedStateRef.current.tests,
+            serverFetchOk: serverSchedStateRef.current.ok,
+            firestoreTests: cloudSchedTests,
+            firestoreActive: true,
+          });
+          persistLocalCustomTests(combinedCustom);
+          return [prev[0], ...combinedCustom];
+        });
+      },
+      (err) => {
+        console.warn('Scheduled Tests Firestore sync skipped:', err);
       }
     );
     return () => unsubscribe();
@@ -461,34 +597,94 @@ export default function App() {
   const [activeExamCameraStream, setActiveExamCameraStream] = useState<MediaStream | null>(null);
   const [activeExamCameraEnabled, setActiveExamCameraEnabled] = useState<boolean>(false);
 
-  const handleAddNewTestPaper = (newTest: TestPaper) => {
+  const handleAddNewTestPaper = (
+    newTest: TestPaper
+  ): { ok: boolean; error?: string } => {
+    const actingUser = userRef.current;
+    if (!isAdminAuthorizedForScheduledTests(actingUser)) {
+      console.warn('Unauthorized attempt to schedule an exam was blocked.');
+      return { ok: false, error: 'Only admins can schedule Grand Tests.' };
+    }
+
+    const targetDate = (newTest.scheduledDate || newTest.date || getTodayIsoDateIST()).slice(0, 10);
+    if (!newTest.isSpeedPractice) {
+      const existingScheduled = filterVisibleAdminScheduledTests(testPapers);
+      const check = validateGrandTestScheduleDate(targetDate, existingScheduled, newTest.id);
+      if (!check.valid) {
+        return {
+          ok: false,
+          error: check.reason || 'Grand Tests run Monday–Friday only (max 20/month).',
+        };
+      }
+    }
+
+    const stampedTest = stampAdminScheduledTestMetadata(newTest, actingUser);
+
     setTestPapers((prev) => {
-      const updated = [prev[0], newTest, ...prev.slice(1).filter((t) => t.id !== newTest.id)];
-      try {
-        const customOnly = updated.filter((t) => t.isCustomScheduled);
-        localStorage.setItem('coc_custom_tests', JSON.stringify(customOnly));
-      } catch {}
+      const updated = [
+        prev[0],
+        stampedTest,
+        ...prev.slice(1).filter((t) => t.id !== stampedTest.id),
+      ];
+      persistLocalCustomTests(updated);
       return updated;
     });
-    if (newTest.isCustomScheduled && auth.currentUser?.emailVerified) {
-      createAdminScheduledTest(newTest).catch((err) => {
-        console.warn('Backend scheduled test sync skipped:', err);
+
+    if (auth.currentUser?.emailVerified) {
+      createAdminScheduledTest(stampedTest)
+        .then((saved) => {
+          setTestPapers((prev) => {
+            const updated = prev.map((t) =>
+              t.id === saved.id ? { ...t, ...saved, syncedToServer: true } : t
+            );
+            persistLocalCustomTests(updated);
+            return updated;
+          });
+        })
+        .catch((err) => {
+          console.warn('Backend scheduled test sync skipped:', err);
+        });
+
+      saveScheduledTestToFirestore(stampedTest, auth.currentUser.uid).catch((err) => {
+        console.warn('Firestore scheduled test save skipped:', err);
       });
     }
+
+    return { ok: true };
   };
 
   const handleDeleteTestPaper = (testId: string) => {
+    const actingUser = userRef.current;
+    if (!isAdminAuthorizedForScheduledTests(actingUser)) {
+      console.warn('Unauthorized attempt to delete a scheduled exam was blocked.');
+      return;
+    }
+
+    serverSchedStateRef.current = {
+      ...serverSchedStateRef.current,
+      tests: serverSchedStateRef.current.tests.filter(
+        (t) => t.id !== testId && t.testCode !== testId
+      ),
+    };
+    firestoreSchedStateRef.current = {
+      ...firestoreSchedStateRef.current,
+      tests: firestoreSchedStateRef.current.tests.filter(
+        (t) => t.id !== testId && t.testCode !== testId
+      ),
+    };
+
     setTestPapers((prev) => {
       const updated = prev.filter((t) => t.id !== testId && t.testCode !== testId);
-      try {
-        const customOnly = updated.filter((t) => t.isCustomScheduled);
-        localStorage.setItem('coc_custom_tests', JSON.stringify(customOnly));
-      } catch {}
+      persistLocalCustomTests(updated);
       return updated;
     });
+
     if (auth.currentUser?.emailVerified) {
       deleteAdminScheduledTest(testId).catch((err) => {
         console.warn('Backend scheduled test delete skipped:', err);
+      });
+      deleteScheduledTestFromFirestore(testId).catch((err) => {
+        console.warn('Firestore scheduled test delete skipped:', err);
       });
     }
   };
@@ -550,6 +746,75 @@ export default function App() {
     }
   }, [isAuthenticated, user?.studentId, leaderboardAttempts]);
 
+  const hasActiveSubscriptionPass = Boolean(
+    walletState.activeSubscription &&
+      walletState.activeSubscription.status === 'active' &&
+      walletState.activeSubscription.remaining > 0
+  );
+
+  // Notify users without an active plan to buy a plan; dismiss automatically once purchased
+  useEffect(() => {
+    if (!isAuthenticated || isAdminRole || isExamActive) return;
+    if (hasActiveSubscriptionPass) {
+      dismissAppNotificationsByPrefix('buy_plan_');
+      notifiedBuyPlanKeyRef.current = null;
+      return;
+    }
+    if (walletHydratedUid !== activeUserId) return;
+
+    const sessionKey = `buy_plan_${todayIsoDate}_${activeUserId}`;
+    if (notifiedBuyPlanKeyRef.current === sessionKey) return;
+    notifiedBuyPlanKeyRef.current = sessionKey;
+
+    void dispatchAppNotification({
+      id: sessionKey,
+      title: 'Buy a Grand Test Plan',
+      body: 'You have no active plan. Choose a ₹15, ₹100, or ₹150 pass to attempt Monday–Friday Grand Tests.',
+      targetTab: 'plans',
+      soundEnabled: false,
+    });
+  }, [
+    isAuthenticated,
+    isAdminRole,
+    isExamActive,
+    hasActiveSubscriptionPass,
+    walletHydratedUid,
+    activeUserId,
+    todayIsoDate,
+  ]);
+
+  // Notify users before their last 2 tests run out; dismiss when renewed or above 2
+  useEffect(() => {
+    const sub = walletState.activeSubscription;
+    if (!isAuthenticated || isAdminRole || isExamActive || walletHydratedUid !== activeUserId) return;
+
+    if (!hasActiveSubscriptionPass || !sub || sub.remaining > 2) {
+      dismissAppNotificationsByPrefix('low_tests_');
+      notifiedLowTestsKeyRef.current = null;
+      return;
+    }
+
+    const lowKey = `low_tests_${activeUserId}_${sub.id}_${sub.remaining}`;
+    if (notifiedLowTestsKeyRef.current === lowKey) return;
+    notifiedLowTestsKeyRef.current = lowKey;
+
+    void dispatchAppNotification({
+      id: lowKey,
+      title: `Only ${sub.remaining} ${sub.remaining === 1 ? 'Test' : 'Tests'} Left`,
+      body: `You have ${sub.remaining} of ${sub.total} tests remaining on your ${sub.planName}. Renew early to avoid missing Mon–Fri Grand Tests.`,
+      targetTab: 'plans',
+      soundEnabled: false,
+    });
+  }, [
+    isAuthenticated,
+    isAdminRole,
+    isExamActive,
+    hasActiveSubscriptionPass,
+    walletHydratedUid,
+    activeUserId,
+    walletState.activeSubscription,
+  ]);
+
   const smartNotifications: SmartTriggerNotification[] = useMemo(() => {
     const generated = generateSmartTriggers({
       progress: studentProgress,
@@ -557,9 +822,24 @@ export default function App() {
       userAttempt,
       user,
       todayIsoDate,
+      hasActivePlan: hasActiveSubscriptionPass,
+      remainingTests: walletState.activeSubscription?.remaining,
+      totalPlanTests: walletState.activeSubscription?.total,
+      activePlanName: walletState.activeSubscription?.planName,
     });
     return applyReadStateToNotifications(generated, readTriggerIds);
-  }, [studentProgress, leaderboardAttempts, userAttempt, user, todayIsoDate, readTriggerIds]);
+  }, [
+    studentProgress,
+    leaderboardAttempts,
+    userAttempt,
+    user,
+    todayIsoDate,
+    readTriggerIds,
+    hasActiveSubscriptionPass,
+    walletState.activeSubscription?.remaining,
+    walletState.activeSubscription?.total,
+    walletState.activeSubscription?.planName,
+  ]);
 
   const handleMarkNotificationsRead = () => {
     const allIds = smartNotifications.map((n) => n.id);
@@ -572,32 +852,34 @@ export default function App() {
 
   const handleTriggerNotificationAction = (notif: SmartTriggerNotification) => {
     setReadTriggerIds((prev) => markNotificationIdsRead(activeUserId, prev, [notif.id]));
+    if (notif.targetTab === 'plans') {
+      setIsPlansOpen(true);
+      return;
+    }
     handleSetActiveTab(notif.targetTab);
   };
 
   const handleLoginSuccess = useCallback(
-    (newUser: UserProfile, explicitDiag?: DiagnosticResult) => {
-      const diagToMerge = explicitDiag || pendingDiagnosticResult;
+    (newUser: UserProfile) => {
       const referredBy = newUser.referredBy || incomingReferralCode || undefined;
 
       let baseProgress = getStudentProgressForUser(newUser);
-      if (diagToMerge) {
-        baseProgress = mergeDiagnosticIntoProgress(
-          baseProgress,
-          diagToMerge,
-          newUser,
-          Boolean(referredBy)
-        );
-      } else if (referredBy && !baseProgress.badges?.includes('Challenger')) {
+      if (referredBy && !baseProgress.badges?.includes('Challenger')) {
         baseProgress = applyReferralReward(baseProgress);
         saveStudentProgressForUser(newUser, baseProgress);
       }
 
       const enrichedUser: UserProfile = {
+        ...INITIAL_USER_PROFILE,
         ...newUser,
+        address: {
+          ...INITIAL_USER_PROFILE.address,
+          ...(newUser.address && typeof newUser.address === 'object' ? newUser.address : {}),
+        },
+        language: 'en',
         referralCode: newUser.referralCode || newUser.studentId,
         referredBy,
-        skillTier: baseProgress.skillTier || diagToMerge?.assignedTier || newUser.skillTier || 'Bronze',
+        skillTier: baseProgress.skillTier || newUser.skillTier || 'Bronze',
         badges: baseProgress.badges && baseProgress.badges.length > 0 ? baseProgress.badges : newUser.badges,
       };
 
@@ -606,8 +888,6 @@ export default function App() {
       setUser(enrichedUser);
       setIsAuthenticated(true);
       setIsAuthModalOpen(false);
-      setIsDiagnosticOpen(false);
-      setPendingDiagnosticResult(null);
       setUserAttempt(undefined);
       setViewingCustomResultTest(null);
       setPendingExamTest(null);
@@ -631,13 +911,14 @@ export default function App() {
         console.error('Failed to persist session', err);
       }
 
+      if (enrichedUser.role === 'student') {
+        void syncStudentDirectoryRecord(enrichedUser);
+      }
+
       if (auth.currentUser && auth.currentUser.uid === enrichedUser.uid) {
         void (async () => {
           try {
-            await syncUserProfileToFirestore(enrichedUser, {
-              dailyStreak: baseProgress.currentStreak,
-              streakFreezes: baseProgress.streakFreezesAvailable,
-            });
+            await syncUserProfileToFirestore(enrichedUser);
           } catch (err) {
             console.warn('Firestore profile sync skipped:', err);
           }
@@ -645,11 +926,8 @@ export default function App() {
           try {
             const cloudProg = await getUserProgressFromFirestore(enrichedUser.uid);
             if (cloudProg && cloudProg.testsTaken >= baseProgress.testsTaken) {
-              const finalProg = diagToMerge
-                ? mergeDiagnosticIntoProgress(cloudProg, diagToMerge, enrichedUser, Boolean(referredBy))
-                : cloudProg;
-              setStudentProgress(finalProg);
-              saveStudentProgressForUser(enrichedUser, finalProg);
+              setStudentProgress(cloudProg);
+              saveStudentProgressForUser(enrichedUser, cloudProg);
             } else {
               await syncUserProgressToFirestore(enrichedUser.uid, baseProgress);
             }
@@ -660,7 +938,7 @@ export default function App() {
       }
       scrollToTop();
     },
-    [incomingReferralCode, pendingDiagnosticResult]
+    [incomingReferralCode]
   );
 
   const handleLogout = useCallback(() => {
@@ -681,59 +959,69 @@ export default function App() {
     setReadTriggerIds([]);
     setRealLeaderboardAttempts(loadLocalRealLeaderboardAttempts(getTodayIsoDateIST()));
     setStudentProgress(EMPTY_STUDENT_PROGRESS);
+    setWalletState(EMPTY_WALLET_STATE);
+    setIsPlansOpen(false);
+    setIsWalletOpen(false);
+    setCheckoutPlanCode(null);
+    activeGrandTestAttemptIdRef.current = null;
+    navBackStackRef.current = [];
+    lastRootBackAtRef.current = null;
+    clearBackToast();
     scrollToTop();
     try {
       localStorage.removeItem('coc_is_authenticated');
       localStorage.removeItem('coc_auth_user');
       localStorage.removeItem('coc_active_admin_tab');
       localStorage.removeItem('coc_active_tab');
+      localStorage.removeItem('coc_practice_subtab');
+      localStorage.removeItem('coc_practice_topic');
     } catch (err) {
       console.error('Failed to clear session', err);
     }
-  }, []);
+  }, [clearBackToast]);
 
-  // Reconcile Google OAuth redirect return & persisted Firebase Auth session on boot
+  // Reconcile local authenticated session on boot
   useEffect(() => {
-    let cancelled = false;
-
-    void completeGoogleRedirectSignIn()
-      .then((res) => {
-        if (!cancelled && res?.success && res.user) {
-          handleLoginSuccess(res.user);
+    try {
+      const stored = localStorage.getItem('coc_auth_user');
+      if (stored && !isAuthenticatedRef.current) {
+        const parsed = JSON.parse(stored);
+        if (parsed && typeof parsed === 'object') {
+          handleLoginSuccess(parsed);
         }
-      })
-      .catch(() => {});
-
-    const unsubscribe = subscribeToAuthChanges((fbUser) => {
-      if (cancelled || isInteractiveFirebaseAuthActive()) return;
-      if (fbUser) {
-        const currentUser = userRef.current;
-        if (!isAuthenticatedRef.current || currentUser?.uid !== fbUser.uid) {
-          void hydrateProfileForSignedInFirebaseUser(fbUser)
-            .then((hydrated) => {
-              if (!cancelled && hydrated) {
-                handleLoginSuccess(hydrated);
-              }
-            })
-            .catch(() => {});
-        }
-      } else if (isAuthenticatedRef.current && !isBuiltInLocalAccountUid(userRef.current?.uid)) {
-        // Stale Firebase session in localStorage after external/expired Firebase sign-out
-        handleLogout();
       }
-    });
-
-    return () => {
-      cancelled = true;
-      unsubscribe();
-    };
-  }, [handleLoginSuccess, handleLogout]);
+    } catch {}
+  }, [handleLoginSuccess]);
 
   const handleStartExam = (test: TestPaper) => {
+    const isTe = user.language === 'te';
+    const isGrandTest = !isAdminRole && !test.isSpeedPractice && !test.isDemoPractice;
+    if (isGrandTest) {
+      const testDate = (test.scheduledDate || test.date || todayIsoDate).slice(0, 10);
+      if (!isWeekdayMonToFri(testDate)) {
+        showBackToast(
+          isTe
+            ? 'గ్రాండ్ టెస్టులు సోమవారం నుండి శుక్రవారం వరకు మాత్రమే నిర్వహించబడతాయి.'
+            : 'Grand Tests run Monday–Friday only. Enjoy your weekend practice!'
+        );
+        return;
+      }
+
+      const activeSub = walletState.activeSubscription;
+      if (!activeSub || activeSub.status !== 'active' || activeSub.remaining <= 0) {
+        setIsPlansOpen(true);
+        showBackToast(
+          isTe
+            ? 'గ్రాండ్ టెస్ట్ రాయడానికి యాక్టివ్ సబ్‌స్క్రిప్షన్ ప్లాన్ అవసరం.'
+            : 'Buy an active subscription plan to attempt Grand Tests.'
+        );
+        return;
+      }
+    }
     setPendingExamTest(test);
   };
 
-  const handleConfirmProctoredExamStart = (
+  const handleConfirmProctoredExamStart = async (
     cameraStream: MediaStream | null,
     cameraEnabled: boolean
   ) => {
@@ -741,7 +1029,64 @@ export default function App() {
       stopMediaStreamTracks(cameraStream);
       return;
     }
-    setActiveExamTest(pendingExamTest);
+
+    const testToLaunch = pendingExamTest;
+    const isTe = user.language === 'te';
+    const isGrandTest = !isAdminRole && !testToLaunch.isSpeedPractice && !testToLaunch.isDemoPractice;
+
+    if (isGrandTest) {
+      const scheduledDate = (testToLaunch.scheduledDate || testToLaunch.date || todayIsoDate).slice(0, 10);
+      let allowed = false;
+      let errMsg: string | undefined;
+
+      try {
+        const res = await startGrandTestServer({
+          actor: {
+            userId: activeUserId,
+            studentId: user.studentId,
+            fullName: user.fullName,
+            email: user.email,
+            referralCode: user.referralCode || user.studentId,
+            referredByCode: user.referredBy || incomingReferralCode || null,
+          },
+          testId: testToLaunch.id,
+          testTitle: testToLaunch.title,
+          scheduledDate,
+          enforceMonFri: true,
+        });
+        if (res.wallet) {
+          setWalletState(hydrateWalletStateWithServer(activeUserId, res.wallet));
+        }
+        allowed = res.allowed;
+        errMsg = res.error;
+        if (allowed && res.attempt?.id) {
+          activeGrandTestAttemptIdRef.current = res.attempt.id;
+        }
+      } catch {
+        // Offline / local fallback
+        const localRes = consumeTestFromActiveSubscription(activeUserId);
+        setWalletState(localRes.wallet);
+        allowed = localRes.success;
+        errMsg = localRes.error;
+      }
+
+      if (!allowed) {
+        stopMediaStreamTracks(cameraStream);
+        setPendingExamTest(null);
+        setIsPlansOpen(true);
+        showBackToast(
+          errMsg ||
+            (isTe
+              ? 'మీ పరీక్షా క్రెడిట్స్ అయిపోయాయి. దయచేసి ప్లాన్ అప్‌గ్రేడ్ చేయండి.'
+              : 'No remaining test credits. Please buy or upgrade a plan.')
+        );
+        return;
+      }
+    } else {
+      activeGrandTestAttemptIdRef.current = null;
+    }
+
+    setActiveExamTest(testToLaunch);
     setActiveExamCameraStream(cameraStream);
     setActiveExamCameraEnabled(cameraEnabled);
     setPendingExamTest(null);
@@ -773,10 +1118,7 @@ export default function App() {
       syncUserProgressToFirestore(user.uid, updatedProgress).catch((err) => {
         console.warn('Firestore progress sync skipped:', err);
       });
-      syncUserProfileToFirestore(nextUser, {
-        dailyStreak: updatedProgress.currentStreak,
-        streakFreezes: updatedProgress.streakFreezesAvailable,
-      }).catch(() => {});
+      syncUserProfileToFirestore(nextUser).catch(() => {});
     }
   };
 
@@ -800,11 +1142,41 @@ export default function App() {
         return next;
       });
 
-      // Auto-populate mistakes into student's user-scoped Error Book
-      addMistakesFromAttempt(customAttempt, activeExamTest.questions, activeExamTest.title, userKey);
-
       // Update student's dynamic progress, subject accuracy, weakest topics, tier & streak
+      addMistakesFromAttempt(customAttempt, activeExamTest.questions, activeExamTest.title, userKey);
+      if (activeExamTest.isDemoPractice) {
+        recordDemoPracticeAttempt({
+          userId: userKey,
+          attempt: customAttempt,
+        });
+      }
       applyProgressAndSyncUser(customAttempt, activeExamTest);
+
+      if (!activeExamTest.isSpeedPractice && !activeExamTest.isDemoPractice && !isAdminRole) {
+        const scheduledDate = (activeExamTest.scheduledDate || activeExamTest.date || todayIsoDate).slice(0, 10);
+        void submitGrandTestServer({
+          actor: {
+            userId: activeUserId,
+            studentId: user.studentId,
+            fullName: user.fullName,
+            email: user.email,
+            referralCode: user.referralCode || user.studentId,
+          },
+          attemptId: activeGrandTestAttemptIdRef.current || undefined,
+          testId: activeExamTest.id,
+          testTitle: activeExamTest.title,
+          scheduledDate,
+          score: customAttempt.score,
+          correctCount: customAttempt.correctCount,
+          incorrectCount: customAttempt.incorrectCount,
+          unattemptedCount: customAttempt.unattemptedCount,
+        }).then((res) => {
+          activeGrandTestAttemptIdRef.current = null;
+          if (res.wallet) {
+            setWalletState(hydrateWalletStateWithServer(activeUserId, res.wallet));
+          }
+        }).catch(() => {});
+      }
 
       if (auth.currentUser && auth.currentUser.uid === user.uid) {
         saveAttemptToFirestore(user.uid, customAttempt).catch((err) => {
@@ -849,6 +1221,56 @@ export default function App() {
 
     // Update progress stats dynamically
     applyProgressAndSyncUser(myRanked || studentAttemptWithLoc, activeExamTest);
+
+    if (!isAdminRole) {
+      const scheduledDate = (activeExamTest.scheduledDate || activeExamTest.date || todayIsoDate).slice(0, 10);
+      void submitGrandTestServer({
+        actor: {
+          userId: activeUserId,
+          studentId: user.studentId,
+          fullName: user.fullName,
+          email: user.email,
+          referralCode: user.referralCode || user.studentId,
+        },
+        attemptId: activeGrandTestAttemptIdRef.current || undefined,
+        testId: activeExamTest.id,
+        testTitle: activeExamTest.title,
+        scheduledDate,
+        score: studentAttemptWithLoc.score,
+        correctCount: studentAttemptWithLoc.correctCount,
+        incorrectCount: studentAttemptWithLoc.incorrectCount,
+        unattemptedCount: studentAttemptWithLoc.unattemptedCount,
+      }).then((res) => {
+        activeGrandTestAttemptIdRef.current = null;
+        if (res.wallet) {
+          setWalletState(hydrateWalletStateWithServer(activeUserId, res.wallet));
+        } else {
+          // Local attempt summary fallback if server offline
+          const cur = loadUserWalletState(activeUserId);
+          const totalQ = Math.max(1, studentAttemptWithLoc.correctCount + studentAttemptWithLoc.incorrectCount + studentAttemptWithLoc.unattemptedCount);
+          const nextAttempts = [
+            {
+              id: `att_local_${Date.now()}`,
+              userId: activeUserId,
+              testId: activeExamTest.id,
+              testTitle: activeExamTest.title,
+              scheduledDate,
+              subscriptionId: cur.activeSubscription?.id || 'local',
+              status: 'submitted' as const,
+              score: studentAttemptWithLoc.score,
+              correctCount: studentAttemptWithLoc.correctCount,
+              incorrectCount: studentAttemptWithLoc.incorrectCount,
+              unattemptedCount: studentAttemptWithLoc.unattemptedCount,
+              accuracy: Math.round((studentAttemptWithLoc.correctCount / totalQ) * 100),
+              startedAt: new Date().toISOString(),
+              submittedAt: new Date().toISOString(),
+            },
+            ...(cur.attempts || []),
+          ];
+          setWalletState(saveUserWalletState(activeUserId, { ...cur, attempts: nextAttempts }));
+        }
+      }).catch(() => {});
+    }
 
     // Backup attempt & publish public leaderboard entry to Firebase Firestore for verified users
     if (auth.currentUser && auth.currentUser.uid === user.uid) {
@@ -955,10 +1377,13 @@ export default function App() {
 
   const handleUpdateProfile = (updated: Partial<UserProfile>) => {
     setUser((prev) => {
-      const next = { ...prev, ...updated };
+      const next: UserProfile = { ...prev, ...updated, language: 'en' };
       try {
         localStorage.setItem('coc_auth_user', JSON.stringify(next));
       } catch {}
+      if (next.role === 'student') {
+        void syncStudentDirectoryRecord(next);
+      }
       if (auth.currentUser && auth.currentUser.uid === next.uid) {
         syncUserProfileToFirestore(next).catch((err) => {
           console.warn('Firestore profile sync error:', err);
@@ -966,62 +1391,46 @@ export default function App() {
       }
       return next;
     });
+
+    if (typeof updated.referredBy === 'string' && updated.referredBy.trim()) {
+      const cleanRef = updated.referredBy.trim().toUpperCase();
+      setWalletState((prevWallet) => {
+        if ((prevWallet.subscriptions || []).length > 0) return prevWallet;
+        const nextWallet = { ...prevWallet, referredByCode: cleanRef };
+        try {
+          localStorage.setItem(`coc_wallet_state_${activeUserId}`, JSON.stringify(nextWallet));
+        } catch {}
+        return nextWallet;
+      });
+    }
   };
 
-  const handleSelectLanguage = (lang: LanguageCode) => {
-    setUser((prev) => {
-      const next = { ...prev, language: lang };
-      try {
-        localStorage.setItem('coc_auth_user', JSON.stringify(next));
-      } catch {}
-      return next;
-    });
-  };
+  const handleStartQuickSprint = (subject: SubjectTag | 'all') => {
+    let filteredQs = SAMPLE_40_QUESTIONS.filter((q) => subject === 'all' || q.subject === subject);
 
-  const handleStartPracticeSprint = (
-    subject: SubjectTag | 'all',
-    difficulty: DifficultyFilter = 'all'
-  ) => {
-    let filteredQs = SAMPLE_40_QUESTIONS.filter((q) => {
-      const topicMatch = subject === 'all' || q.subject === subject;
-      const diffMatch = difficulty === 'all' || q.difficulty === difficulty;
-      return topicMatch && diffMatch;
-    });
-
-    if (filteredQs.length < 3) {
-      const fallbackPool =
-        subject === 'all'
-          ? SAMPLE_40_QUESTIONS
-          : SAMPLE_40_QUESTIONS.filter((q) => q.subject === subject);
+    if (filteredQs.length < 10) {
       const pickedIds = new Set(filteredQs.map((q) => q.id));
-      for (const q of fallbackPool) {
+      for (const q of SAMPLE_40_QUESTIONS) {
         if (!pickedIds.has(q.id)) {
           filteredQs.push(q);
           pickedIds.add(q.id);
         }
         if (filteredQs.length >= 10) break;
       }
-      if (filteredQs.length < 3) {
-        for (const q of SAMPLE_40_QUESTIONS) {
-          if (!pickedIds.has(q.id)) {
-            filteredQs.push(q);
-            pickedIds.add(q.id);
-          }
-          if (filteredQs.length >= 10) break;
-        }
-      }
     }
 
-    const finalQs = filteredQs.slice(0, 10);
+    const finalQs = balanceQuestionSetOptions(
+      filteredQs.slice(0, 10),
+      `sprint_${subject}_${Date.now()}`
+    ).map((q, idx) => ({ ...q, qIndex: idx }));
     const topicLabel = subject === 'all' ? 'Mixed Syllabus' : subject;
-    const diffLabel = difficulty === 'all' ? '' : ` · ${difficulty.toUpperCase()}`;
 
     const sprintTest: TestPaper = {
       ...testPapers[0],
-      id: `practice_${Date.now()}`,
+      id: `sprint_${Date.now()}`,
       testCode: `COC-SPRINT-${finalQs.length}`,
-      title: `${topicLabel}${diffLabel} · Speed Practice`,
-      description: `Untimed speed practice drill: ${finalQs.length} targeted questions with flexible self-paced progression.`,
+      title: `${topicLabel} · 10Q Subject Sprint`,
+      description: `Targeted ${finalQs.length}-question sprint in ${topicLabel}.`,
       questions: finalQs,
       totalQuestions: finalQs.length,
       totalDurationSeconds: finalQs.length * 10,
@@ -1030,28 +1439,6 @@ export default function App() {
       isSpeedPractice: true,
     };
     handleStartExam(sprintTest);
-  };
-
-  const handleLaunchPracticeTopic = (topicOrSubject: string) => {
-    const query = topicOrSubject.trim().toLowerCase();
-    const matchedSubject = (
-      [
-        'Quantitative Aptitude',
-        'Reasoning & Intelligence',
-        'General Awareness',
-        'English Comprehension',
-      ] as SubjectTag[]
-    ).find((s) => s.toLowerCase() === query);
-
-    if (matchedSubject) {
-      handleStartPracticeSprint(matchedSubject);
-      return;
-    }
-
-    const topicQuestion = SAMPLE_40_QUESTIONS.find((q) =>
-      q.topic.toLowerCase().includes(query)
-    );
-    handleStartPracticeSprint(topicQuestion?.subject || 'Quantitative Aptitude');
   };
 
   const userAttemptsList = useMemo<Attempt[]>(() => {
@@ -1064,16 +1451,12 @@ export default function App() {
         map.set(att.id || att.testId, att);
       }
     }
-    if (user.uid === 'demo_user_001' && !userAttempt) {
-      const demoLb = leaderboardAttempts.find((a) => a.studentId === user.studentId);
-      if (demoLb) map.set(demoLb.id || demoLb.testId, demoLb);
-    }
     return Array.from(map.values());
-  }, [userAttempt, customTestAttempts, user.uid, user.studentId, leaderboardAttempts]);
+  }, [userAttempt, customTestAttempts]);
 
   // Scheduled IST notification evaluator (runs every 20 seconds when signed in)
   useEffect(() => {
-    if (!isAuthenticated || isExamActive) return;
+    if (!isAuthenticated || isAdminRole || isExamActive) return;
 
     const activeSchedule: DailyExamScheduleConfig = publicConfig?.scheduleConfig || {
       timezone: 'Asia/Kolkata',
@@ -1112,7 +1495,211 @@ export default function App() {
     checkScheduleNotifications();
     const intervalId = window.setInterval(checkScheduleNotifications, 20000);
     return () => window.clearInterval(intervalId);
-  }, [isAuthenticated, isExamActive, publicConfig, testPapers]);
+  }, [isAuthenticated, isAdminRole, isExamActive, publicConfig, testPapers]);
+
+  // Ref snapshot of live UI state so the popstate listener stays deterministic across views
+  const navSnapshotRef = useRef({
+    isAuthenticated,
+    isAdminRole,
+    isExamActive,
+    isSettingsOpen,
+    isMobileMenuOpen,
+    hasPendingExamModal: Boolean(pendingExamTest),
+    hasCustomResultView: Boolean(viewingCustomResultTest),
+    hasExtraOverlay:
+      isDashboardModalOpen ||
+      isAuthModalOpen ||
+      isWalletOpen ||
+      isPlansOpen ||
+      Boolean(checkoutPlanCode),
+    isAuthModalOpen,
+    isDashboardModalOpen,
+    isWalletOpen,
+    isPlansOpen,
+    checkoutPlanCode,
+    activeTab,
+    adminActiveTab,
+  });
+
+  useEffect(() => {
+    navSnapshotRef.current = {
+      isAuthenticated,
+      isAdminRole,
+      isExamActive,
+      isSettingsOpen,
+      isMobileMenuOpen,
+      hasPendingExamModal: Boolean(pendingExamTest),
+      hasCustomResultView: Boolean(viewingCustomResultTest),
+      hasExtraOverlay:
+        isDashboardModalOpen ||
+        isAuthModalOpen ||
+        isWalletOpen ||
+        isPlansOpen ||
+        Boolean(checkoutPlanCode),
+      isAuthModalOpen,
+      isDashboardModalOpen,
+      isWalletOpen,
+      isPlansOpen,
+      checkoutPlanCode,
+      activeTab,
+      adminActiveTab,
+    };
+  }, [
+    isAuthenticated,
+    isAdminRole,
+    isExamActive,
+    isSettingsOpen,
+    isMobileMenuOpen,
+    pendingExamTest,
+    viewingCustomResultTest,
+    isDashboardModalOpen,
+    isAuthModalOpen,
+    isWalletOpen,
+    isPlansOpen,
+    checkoutPlanCode,
+    activeTab,
+    adminActiveTab,
+  ]);
+
+  // Browser/Hardware Back Guard: Single Back stays in-app; Double Back at root confirms exit
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const armHistoryGuard = () => {
+      try {
+        if (!window.history.state?.cocAppGuard) {
+          window.history.pushState({ cocAppGuard: true }, '');
+        }
+      } catch {}
+    };
+
+    armHistoryGuard();
+
+    const handlePopState = () => {
+      if (isAllowingExitRef.current) {
+        isAllowingExitRef.current = false;
+        return;
+      }
+
+      const snap = navSnapshotRef.current;
+      const rootTab = snap.isAdminRole ? 'testManager' : 'dashboard';
+      const currentEntry: NavHistoryEntry = snap.isAdminRole
+        ? { tab: snap.adminActiveTab, adminTab: snap.adminActiveTab }
+        : { tab: snap.activeTab };
+
+      const resolution = resolveAppBackNavigation({
+        isAuthenticated: snap.isAuthenticated,
+        isExamActive: snap.isExamActive,
+        isSettingsOpen: snap.isSettingsOpen,
+        isMobileMenuOpen: snap.isMobileMenuOpen,
+        hasPendingExamModal: snap.hasPendingExamModal,
+        hasCustomResultView: snap.hasCustomResultView,
+        hasInlineDrillOpen: false,
+        hasExtraOverlay: snap.hasExtraOverlay,
+        currentEntry,
+        backStack: navBackStackRef.current,
+        rootTab,
+        lastRootBackAtMs: lastRootBackAtRef.current,
+        nowMs: Date.now(),
+      });
+
+      if (resolution.action === 'blocked_in_exam') {
+        showBackToast(resolution.toastMessage);
+        armHistoryGuard();
+        return;
+      }
+
+      if (resolution.action === 'close_overlay') {
+        lastRootBackAtRef.current = null;
+        clearBackToast();
+        switch (resolution.overlay) {
+          case 'mobile_menu':
+            setIsMobileMenuOpen(false);
+            break;
+          case 'settings':
+            setIsSettingsOpen(false);
+            break;
+          case 'pending_exam':
+            setPendingExamTest(null);
+            break;
+          case 'custom_result':
+            setViewingCustomResultTest(null);
+            break;
+          case 'inline_drill':
+            break;
+          case 'extra_overlay':
+            if (snap.checkoutPlanCode) {
+              setCheckoutPlanCode(null);
+            } else if (snap.isPlansOpen) {
+              setIsPlansOpen(false);
+            } else if (snap.isWalletOpen) {
+              setIsWalletOpen(false);
+            } else if (snap.isDashboardModalOpen) {
+              setCloseDashboardModalSignal((s) => s + 1);
+            } else if (snap.isAuthModalOpen) {
+              setIsAuthModalOpen(false);
+            }
+            break;
+        }
+        armHistoryGuard();
+        return;
+      }
+
+      if (resolution.action === 'pop_view') {
+        lastRootBackAtRef.current = null;
+        clearBackToast();
+        navBackStackRef.current = resolution.nextStack;
+        if (snap.isAdminRole && resolution.nextEntry.adminTab) {
+          persistAdminTab(resolution.nextEntry.adminTab as AdminTabId);
+        } else {
+          setViewingCustomResultTest(null);
+          setActiveTab(resolution.nextEntry.tab);
+          try {
+            localStorage.setItem('coc_active_tab', resolution.nextEntry.tab);
+          } catch {}
+          scrollToTop();
+        }
+        armHistoryGuard();
+        return;
+      }
+
+      if (resolution.action === 'go_root') {
+        lastRootBackAtRef.current = null;
+        clearBackToast();
+        if (snap.isAdminRole) {
+          persistAdminTab('testManager');
+        } else {
+          setViewingCustomResultTest(null);
+          setActiveTab('dashboard');
+          try {
+            localStorage.setItem('coc_active_tab', 'dashboard');
+          } catch {}
+          scrollToTop();
+        }
+        armHistoryGuard();
+        return;
+      }
+
+      if (resolution.action === 'prompt_exit') {
+        lastRootBackAtRef.current = resolution.nextRootBackAtMs;
+        showBackToast(resolution.toastMessage);
+        armHistoryGuard();
+        return;
+      }
+
+      if (resolution.action === 'allow_exit') {
+        lastRootBackAtRef.current = null;
+        clearBackToast();
+        isAllowingExitRef.current = true;
+        window.history.back();
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+    };
+  }, [clearBackToast, persistAdminTab, showBackToast]);
 
   // 1. Dedicated Exam Runner (No surrounding clutter or navigation)
   if (isExamActive) {
@@ -1122,7 +1709,7 @@ export default function App() {
         studentId={user.studentId}
         studentName={user.fullName}
         studentState={user.address.state}
-        language={user.language}
+        language="en"
         initialCameraStream={activeExamCameraStream}
         initialCameraEnabled={activeExamCameraEnabled}
         onCompleteExam={handleCompleteExam}
@@ -1140,39 +1727,14 @@ export default function App() {
     );
   }
 
-  // 2. Public Landing Page shown before Login/Signup
+  // 2. Public Landing Page shown before Google Auth Login/Signup
   if (!isAuthenticated) {
     return (
       <>
         <NotificationBanner />
         <LandingPage
           onOpenAuth={handleOpenAuth}
-          onEnterAsDemo={() =>
-            handleLoginSuccess({
-              ...INITIAL_USER_PROFILE,
-              uid: 'demo_user_001',
-              studentId: 'COC-2026-000615',
-              fullName: 'Karthikeya Reddy',
-            })
-          }
-          onStartDiagnostic={() => setIsDiagnosticOpen(true)}
           referralCode={incomingReferralCode}
-          isDark={isDarkMode}
-          onToggleTheme={handleToggleTheme}
-        />
-        <DiagnosticQuizModal
-          isOpen={isDiagnosticOpen}
-          onClose={() => setIsDiagnosticOpen(false)}
-          referralCode={incomingReferralCode}
-          onCompleteWithGoogle={(googleUser, diagResult) => {
-            handleLoginSuccess(googleUser, diagResult);
-          }}
-          onOpenSignupWithResult={(diagResult) => {
-            setPendingDiagnosticResult(diagResult);
-            setIsDiagnosticOpen(false);
-            setAuthModalMode('signup');
-            setIsAuthModalOpen(true);
-          }}
         />
         {isAuthModalOpen && (
           <AuthModal
@@ -1181,7 +1743,6 @@ export default function App() {
             onClose={() => setIsAuthModalOpen(false)}
             initialMode={authModalMode}
             onLoginSuccess={(loggedInUser) => handleLoginSuccess(loggedInUser)}
-            pendingDiagnostic={pendingDiagnosticResult}
             referralCode={incomingReferralCode}
           />
         )}
@@ -1189,26 +1750,28 @@ export default function App() {
     );
   }
 
-  return (
-    <div className={`min-h-screen bg-[#F8FAFC] dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col font-sans transition-colors ${isAdminRole ? 'pb-8' : 'pb-20 md:pb-8'}`}>
-      <NotificationBanner onNavigate={(tab) => handleSetActiveTab(tab)} />
+  const todayDailyPaper = testPapers.find((p) => !p.isCustomScheduled) || testPapers[0];
+  const hasLiveDailyExamNow = isDailyExamWindowLive(
+    publicConfig?.scheduleConfig?.examStartTime || todayDailyPaper?.windowStart || '19:00',
+    publicConfig?.scheduleConfig?.examEndTime || todayDailyPaper?.windowEnd || '19:15'
+  );
 
-      {/* Main Header with Settings Trigger, Smart Alerts & Sign Out */}
-      <Header
-        user={user}
-        currentRole={currentRole}
-        activeTab={activeTab}
-        setActiveTab={handleSetActiveTab}
-        onOpenSettings={() => setIsSettingsOpen(true)}
-        onLogout={handleLogout}
-        streak={studentProgress.currentStreak}
-        streakFreezes={studentProgress.streakFreezesAvailable ?? 1}
-        notifications={smartNotifications}
-        onMarkNotificationsRead={handleMarkNotificationsRead}
-        onMarkSingleNotificationRead={handleMarkSingleNotificationRead}
-        onTriggerNotificationAction={handleTriggerNotificationAction}
-        isDark={isDarkMode}
-        onToggleTheme={handleToggleTheme}
+  return (
+    <div
+      className={`min-h-screen coc-outer-canvas text-[#253448] flex flex-col font-sans transition-colors overflow-x-clip ${
+        isAdminRole
+          ? 'p-1.5 sm:p-3 lg:p-4 pb-8'
+          : 'p-1.5 sm:p-3 lg:p-3 pb-24 lg:pb-3 lg:h-dvh lg:overflow-hidden'
+      }`}
+    >
+      <NotificationBanner
+        onNavigate={(tab) => {
+          if (tab === 'plans') {
+            setIsPlansOpen(true);
+          } else {
+            handleSetActiveTab(tab);
+          }
+        }}
       />
 
       {/* Pre-Exam Camera Proctoring Gate Modal */}
@@ -1218,174 +1781,338 @@ export default function App() {
         onConfirmStart={handleConfirmProctoredExamStart}
       />
 
-      {/* Settings Modal (Language, Appearance & Preferences) */}
+      {/* Settings Modal (Notifications & Preferences) */}
       <SettingsModal
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
-        currentLanguage={user.language}
-        onSelectLanguage={handleSelectLanguage}
-        theme={theme}
-        onSelectTheme={setTheme}
       />
 
-      {/* Primary Content View */}
-      <main className="flex-1">
-        {isAdminRole ? (
-          <AdminDashboard
+      {isAdminRole ? (
+        <div className="max-w-[1480px] mx-auto w-full flex-1 rounded-[20px] sm:rounded-[32px] coc-app-shell p-2.5 sm:p-4 lg:p-5 flex flex-col gap-3 border border-white/80 animate-smooth-in">
+          <Header
+            user={user}
             currentRole={currentRole}
-            testPapers={testPapers}
-            analytics={analytics}
-            dailyAggregate={dailyAggregate}
-            auditLogs={auditLogs}
-            uploadedPQPs={uploadedPQPs}
-            scheduleConfig={publicConfig?.scheduleConfig}
-            onScheduleConfigUpdated={handleScheduleConfigUpdated}
-            onTriggerReevaluation={handleTriggerReevaluation}
-            onPreviewStudentExam={handleStartExam}
-            onAddAuditLog={handleAddAuditLog}
-            onUpdateTestPaper={(updated) =>
-              setTestPapers((prev) => prev.map((t) => (t.id === updated.id ? updated : t)))
-            }
-            onAddTestPaper={handleAddNewTestPaper}
-            onDeleteTestPaper={handleDeleteTestPaper}
-            onAddPQP={handleAddPQP}
-            onDeletePQP={handleDeletePQP}
+            activeTab={activeTab}
+            setActiveTab={handleSetActiveTab}
+            onOpenSettings={() => setIsSettingsOpen(true)}
             onLogout={handleLogout}
+            notifications={smartNotifications}
+            onMarkNotificationsRead={handleMarkNotificationsRead}
+            onMarkSingleNotificationRead={handleMarkSingleNotificationRead}
+            onTriggerNotificationAction={handleTriggerNotificationAction}
           />
-        ) : (
-          <>
-            {viewingCustomResultTest && customTestAttempts[viewingCustomResultTest.id] ? (
-              <CustomTestResultsView
-                test={viewingCustomResultTest}
-                attempt={customTestAttempts[viewingCustomResultTest.id]}
-                user={user}
-                onBackToTests={() => {
-                  setViewingCustomResultTest(null);
-                  handleSetActiveTab('tests');
+          <main className="flex-1 min-w-0">
+            <AdminDashboard
+              currentRole={currentRole}
+              testPapers={testPapers}
+              analytics={analytics}
+              dailyAggregate={dailyAggregate}
+              auditLogs={auditLogs}
+              uploadedPQPs={uploadedPQPs}
+              scheduleConfig={publicConfig?.scheduleConfig}
+              onScheduleConfigUpdated={handleScheduleConfigUpdated}
+              onTriggerReevaluation={handleTriggerReevaluation}
+              onPreviewStudentExam={handleStartExam}
+              onAddAuditLog={handleAddAuditLog}
+              onUpdateTestPaper={(updated) =>
+                setTestPapers((prev) => prev.map((t) => (t.id === updated.id ? updated : t)))
+              }
+              onAddTestPaper={
+                isAdminAuthorizedForScheduledTests(user) ? handleAddNewTestPaper : undefined
+              }
+              onDeleteTestPaper={
+                isAdminAuthorizedForScheduledTests(user) ? handleDeleteTestPaper : undefined
+              }
+              onAddPQP={handleAddPQP}
+              onDeletePQP={handleDeletePQP}
+              onLogout={handleLogout}
+              activeTabOverride={adminActiveTab}
+              onAdminTabChange={handleAdminTabSelect}
+            />
+          </main>
+        </div>
+      ) : (
+        /* CLUB OF COMPETITION 2.0 STUDENT APPLICATION CONTAINER */
+        <div className="max-w-[1480px] mx-auto w-full flex-1 lg:h-full lg:min-h-0 lg:overflow-hidden rounded-[18px] sm:rounded-[32px] coc-app-shell p-2 sm:p-3.5 pb-20 lg:pb-3.5 flex flex-col gap-2 sm:gap-2.5 border border-white/80">
+          <DashboardHeader
+            user={user}
+            progress={studentProgress}
+            activeTab={activeTab}
+            onSelectTab={(tab) => handleSetActiveTab(tab)}
+            onOpenSettings={() => setIsSettingsOpen(true)}
+            onLogout={handleLogout}
+            notifications={smartNotifications}
+            onMarkNotificationsRead={handleMarkNotificationsRead}
+            onMarkSingleNotificationRead={handleMarkSingleNotificationRead}
+            onTriggerNotificationAction={handleTriggerNotificationAction}
+            onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
+            walletState={walletState}
+            onOpenWallet={() => setIsWalletOpen(true)}
+            onOpenPlans={() => setIsPlansOpen(true)}
+          />
+
+          <main className="flex-1 min-w-0 lg:min-h-0 lg:overflow-y-auto no-scrollbar">
+              {viewingCustomResultTest && customTestAttempts[viewingCustomResultTest.id] ? (
+                <CustomTestResultsView
+                  test={viewingCustomResultTest}
+                  attempt={customTestAttempts[viewingCustomResultTest.id]}
+                  user={user}
+                  onBackToTests={() => {
+                    setViewingCustomResultTest(null);
+                    handleSetActiveTab('tests');
+                  }}
+                  onGoToMainLeaderboard={() => {
+                    setViewingCustomResultTest(null);
+                    handleSetActiveTab('results');
+                  }}
+                />
+              ) : (
+                <>
+                  {activeTab === 'dashboard' && (
+                    <StudentBentoDashboard
+                      user={user}
+                      progress={studentProgress}
+                      testPapers={testPapers}
+                      userAttempt={userAttempt}
+                      customTestAttempts={customTestAttempts}
+                      leaderboardAttempts={leaderboardAttempts}
+                      speedSessions={speedSessions}
+                      uploadedPQPs={uploadedPQPs}
+                      scheduleConfig={publicConfig?.scheduleConfig}
+                      todayStudyTopic={publicConfig?.todayTopic}
+                      nextDayStudyTopic={publicConfig?.nextDayTopic}
+                      walletState={walletState}
+                      onOpenPlans={() => setIsPlansOpen(true)}
+                      onOpenWallet={() => setIsWalletOpen(true)}
+                      onStartExam={handleStartExam}
+                      onNavigateTab={(tab) => handleSetActiveTab(tab)}
+                      onViewCustomResult={(test) => {
+                        setViewingCustomResultTest(test);
+                        scrollToTop();
+                      }}
+                      onModalStateChange={setIsDashboardModalOpen}
+                      closeModalSignal={closeDashboardModalSignal}
+                    />
+                  )}
+
+                  {activeTab === 'tests' && (
+                    <TestsView
+                      testPapers={testPapers}
+                      user={user}
+                      userAttempt={userAttempt}
+                      customTestAttempts={customTestAttempts}
+                      currentSimulatedTime={currentSimulatedTime}
+                      scheduleConfig={publicConfig?.scheduleConfig}
+                      todayStudyTopic={publicConfig?.todayTopic}
+                      nextDayStudyTopic={publicConfig?.nextDayTopic}
+                      walletState={walletState}
+                      onOpenPlans={() => setIsPlansOpen(true)}
+                      onOpenWallet={() => setIsWalletOpen(true)}
+                      onStartExam={handleStartExam}
+                      onNavigateToProfile={() => handleSetActiveTab('profile')}
+                      onNavigateToResults={() => handleSetActiveTab('results')}
+                      onViewCustomResult={(test) => {
+                        setViewingCustomResultTest(test);
+                        scrollToTop();
+                      }}
+                      onDeleteCustomTest={handleDeleteTestPaper}
+                    />
+                  )}
+
+                  {activeTab === 'results' && (
+                    <ResultsView
+                      test={testPapers[0]}
+                      user={user}
+                      userAttempt={userAttempt}
+                      attemptedTests={userAttemptsList}
+                      walletAttempts={walletState.attempts || []}
+                      leaderboardAttempts={leaderboardAttempts}
+                      scheduleConfig={publicConfig?.scheduleConfig}
+                      onNavigateToDailyTest={() => handleSetActiveTab('tests')}
+                    />
+                  )}
+
+                  {activeTab === 'subjects' && (
+                    <SubjectsExplorerView
+                      user={user}
+                      progress={studentProgress}
+                      onStartQuickSprint={(subj) => handleStartQuickSprint(subj)}
+                    />
+                  )}
+
+                  {activeTab === 'achievements' && (
+                    <AchievementsHubView
+                      progress={studentProgress}
+                      userAttempt={userAttempt}
+                      speedSessions={speedSessions}
+                      onNavigateTab={(tab) => handleSetActiveTab(tab)}
+                    />
+                  )}
+
+                  {activeTab === 'progress' && (
+                    <ProgressView
+                      stats={studentProgress}
+                      user={user}
+                      attempts={userAttemptsList}
+                      speedSessions={speedSessions}
+                      todayTopic={publicConfig?.todayTopic}
+                      onUpdateDailyGoal={(newGoal) => {
+                        setStudentProgress((prev) => {
+                          const updated = { ...prev, dailyGoalScore: newGoal };
+                          saveStudentProgressForUser(user, updated);
+                          return updated;
+                        });
+                      }}
+                    />
+                  )}
+
+                  {activeTab === 'profile' && (
+                    <ProfileView
+                      user={user}
+                      progress={studentProgress}
+                      walletState={walletState}
+                      onOpenPlans={() => setIsPlansOpen(true)}
+                      onOpenWallet={() => setIsWalletOpen(true)}
+                      onUpdateProfile={handleUpdateProfile}
+                      onOpenSettings={() => setIsSettingsOpen(true)}
+                    />
+                  )}
+                </>
+              )}
+            </main>
+
+          {/* Desktop Bottom Navigation Dock (replaces left sidebar) */}
+          <Sidebar
+            activeTab={activeTab}
+            onSelectTab={(tab: StudentNavTab) => handleSetActiveTab(tab)}
+            onOpenSettings={() => setIsSettingsOpen(true)}
+            onLogout={handleLogout}
+            hasLiveExamNow={hasLiveDailyExamNow}
+          />
+        </div>
+      )}
+
+      {/* Mobile Collapsible Navigation Drawer (< lg) */}
+      {!isAdminRole && isMobileMenuOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex" data-testid="mobile-nav-drawer">
+          <div
+            className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs"
+            onClick={() => setIsMobileMenuOpen(false)}
+          />
+          <aside
+            aria-label="Mobile Navigation Drawer"
+            className="relative w-76 max-w-[84vw] bg-white text-slate-900 h-full p-4 sm:p-5 flex flex-col justify-between border-r border-slate-200 shadow-2xl z-10 overflow-y-auto"
+          >
+            <div className="space-y-4">
+              {/* Brand Header */}
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-linear-to-br from-[#6d28d9] to-[#0891b2] text-white flex items-center justify-center font-display font-extrabold text-xs shadow-sm shrink-0">
+                    COC
+                  </div>
+                  <div className="min-w-0">
+                    <div className="font-display font-extrabold text-sm text-slate-900 truncate">
+                      Club Of Competition
+                    </div>
+                    <div className="text-[11px] font-medium text-slate-500 truncate">
+                      Daily 7 PM Grand Tests
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  aria-label="Close navigation drawer"
+                  className="min-w-[40px] min-h-[40px] rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Compact Student & Plan Summary */}
+              <div className="rounded-2xl bg-slate-50/90 border border-slate-200 p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-xs font-extrabold text-slate-900 truncate">
+                      {user.fullName}
+                    </div>
+                    <div className="text-[11px] font-mono text-slate-500 truncate">
+                      {user.studentId}
+                    </div>
+                  </div>
+                  {hasActiveSubscriptionPass && walletState.activeSubscription ? (
+                    <span className="px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 text-[10px] font-extrabold shrink-0">
+                      {walletState.activeSubscription.remaining}/{walletState.activeSubscription.total} Left
+                    </span>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded-lg bg-amber-100 text-amber-800 text-[10px] font-extrabold shrink-0">
+                      No Plan
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Primary Navigation */}
+              <nav className="space-y-1.5">
+                {[
+                  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+                  { id: 'tests', label: "Today's Test", icon: Clock },
+                  { id: 'subjects', label: 'Subjects', icon: BookOpen },
+                  { id: 'results', label: 'Leaderboard', icon: Trophy },
+                  { id: 'achievements', label: 'Achievements', icon: Award },
+                  { id: 'progress', label: 'Performance', icon: BarChart3 },
+                ].map((item) => {
+                  const Icon = item.icon;
+                  const active = activeTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        handleSetActiveTab(item.id);
+                        setIsMobileMenuOpen(false);
+                      }}
+                      className={`w-full min-h-[44px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                        active
+                          ? 'bg-linear-to-r from-[#6d28d9] to-[#0891b2] text-white shadow-sm'
+                          : 'bg-slate-50/70 text-slate-700 hover:bg-slate-100 border border-slate-200/70'
+                      }`}
+                    >
+                      <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-white' : 'text-[#6d28d9]'}`} />
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
+
+            <div className="space-y-1.5 pt-4 mt-4 border-t border-slate-200">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  setIsSettingsOpen(true);
                 }}
-                onGoToMainLeaderboard={() => {
-                  setViewingCustomResultTest(null);
-                  handleSetActiveTab('results');
+                className="w-full min-h-[44px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 cursor-pointer transition-colors"
+              >
+                <Settings className="w-4 h-4 text-[#0891b2] shrink-0" />
+                <span>Settings</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  handleLogout();
                 }}
-              />
-            ) : (
-              <>
-                {activeTab === 'tests' && (
-                  <TestsView
-                    testPapers={testPapers}
-                    user={user}
-                    userAttempt={userAttempt}
-                    customTestAttempts={customTestAttempts}
-                    currentSimulatedTime={currentSimulatedTime}
-                    scheduleConfig={publicConfig?.scheduleConfig}
-                    todayStudyTopic={publicConfig?.todayTopic}
-                    nextDayStudyTopic={publicConfig?.nextDayTopic}
-                    onStartExam={handleStartExam}
-                    onNavigateToProfile={() => handleSetActiveTab('profile')}
-                    onNavigateToResults={() => handleSetActiveTab('results')}
-                    onNavigateToPractice={(target) => {
-                      setPracticeSubTab(target || 'daily_mocks');
-                      handleSetActiveTab('practice');
-                    }}
-                    onViewCustomResult={(test) => {
-                      setViewingCustomResultTest(test);
-                      scrollToTop();
-                    }}
-                    onDeleteCustomTest={handleDeleteTestPaper}
-                  />
-                )}
-
-                {activeTab === 'results' && (
-                  <ResultsView
-                    test={testPapers[0]}
-                    user={user}
-                    userAttempt={userAttempt}
-                    leaderboardAttempts={leaderboardAttempts}
-                    currentSimulatedTime={currentSimulatedTime}
-                    scheduleConfig={publicConfig?.scheduleConfig}
-                    nextDayStudyTopic={publicConfig?.nextDayTopic}
-                    onNavigateToErrorBook={() => {
-                      setPracticeSubTab('error_book');
-                      handleSetActiveTab('practice');
-                    }}
-                    onNavigateToDailyTest={() => handleSetActiveTab('tests')}
-                  />
-                )}
-
-                {activeTab === 'progress' && (
-                  <ProgressView
-                    stats={studentProgress}
-                    user={user}
-                    attempts={userAttemptsList}
-                    speedSessions={speedSessions}
-                    todayTopic={publicConfig?.todayTopic}
-                    onLaunchPracticeTopic={handleLaunchPracticeTopic}
-                    onUpdateDailyGoal={(newGoal) => {
-                      setStudentProgress((prev) => {
-                        const updated = { ...prev, dailyGoalScore: newGoal };
-                        saveStudentProgressForUser(user, updated);
-                        return updated;
-                      });
-                    }}
-                    onActivateStreakFreeze={(targetIsoDate) => {
-                      setStudentProgress((prev) => {
-                        const updated = activateStreakFreezeForDate(prev, user, targetIsoDate);
-                        if (auth.currentUser && auth.currentUser.uid === user.uid) {
-                          syncUserProfileToFirestore(user, {
-                            dailyStreak: updated.currentStreak,
-                            streakFreezes: updated.streakFreezesAvailable ?? 0,
-                          }).catch(() => {});
-                        }
-                        return updated;
-                      });
-                    }}
-                    onClaimMilestoneReward={(milestoneDays) => {
-                      setStudentProgress((prev) => {
-                        const updated = claimStreakMilestoneReward(prev, milestoneDays, user);
-                        if (auth.currentUser && auth.currentUser.uid === user.uid) {
-                          syncUserProfileToFirestore(user, {
-                            dailyStreak: updated.currentStreak,
-                            streakFreezes: updated.streakFreezesAvailable ?? 0,
-                          }).catch(() => {});
-                        }
-                        return updated;
-                      });
-                    }}
-                  />
-                )}
-
-                {activeTab === 'practice' && (
-                  <PracticeView
-                    userId={activeUserId}
-                    user={user}
-                    language={user.language}
-                    studentProgress={studentProgress}
-                    userAttempt={userAttempt}
-                    userAttempts={userAttemptsList}
-                    speedSessions={speedSessions}
-                    todayStudyTopic={publicConfig?.todayTopic}
-                    scheduleConfig={publicConfig?.scheduleConfig}
-                    uploadedPQPs={uploadedPQPs}
-                    initialSubTab={practiceSubTab}
-                    onStartSprint={handleStartPracticeSprint}
-                    onStartMockExam={handleStartExam}
-                    onSaveSpeedSession={handleSaveSpeedSession}
-                  />
-                )}
-
-                {activeTab === 'profile' && (
-                  <ProfileView
-                    user={user}
-                    progress={studentProgress}
-                    onUpdateProfile={handleUpdateProfile}
-                    onOpenSettings={() => setIsSettingsOpen(true)}
-                  />
-                )}
-              </>
-            )}
-          </>
-        )}
-      </main>
+                className="w-full min-h-[44px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200/80 cursor-pointer transition-colors"
+              >
+                <LogOut className="w-4 h-4 shrink-0" />
+                <span>Logout</span>
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
 
       {/* Mobile Bottom Navigation (Student Portal Only) */}
       {!isAdminRole && (
@@ -1393,8 +2120,67 @@ export default function App() {
           activeTab={activeTab}
           setActiveTab={handleSetActiveTab}
           isExamActive={isExamActive}
-          language={user.language}
         />
+      )}
+
+      {/* Subscription Plans Modal */}
+      {!isAdminRole && (
+        <PlansModal
+          isOpen={isPlansOpen}
+          onClose={() => setIsPlansOpen(false)}
+          onSelectPlan={(planCode) => {
+            setIsPlansOpen(false);
+            setCheckoutPlanCode(planCode);
+          }}
+          activePlanId={walletState.activeSubscription?.planId || null}
+          remainingTests={walletState.activeSubscription?.remaining || 0}
+          coinBalance={walletState.coinBalance}
+          lang="en"
+        />
+      )}
+
+      {/* Checkout Modal (with Gold Coin discount + Referral credit) */}
+      {!isAdminRole && checkoutPlanCode && (
+        <CheckoutModal
+          isOpen={Boolean(checkoutPlanCode)}
+          onClose={() => setCheckoutPlanCode(null)}
+          userId={activeUserId}
+          user={user}
+          selectedPlanCode={checkoutPlanCode}
+          walletState={walletState}
+          referredByCode={user.referredBy || incomingReferralCode || null}
+          onPurchaseSuccess={(updatedWallet) => {
+            setWalletState(updatedWallet);
+            setCheckoutPlanCode(null);
+          }}
+          lang="en"
+        />
+      )}
+
+      {/* Separate Gold Coin Wallet & Refer-and-Earn Pop-Up */}
+      {!isAdminRole && (
+        <WalletModal
+          isOpen={isWalletOpen}
+          onClose={() => setIsWalletOpen(false)}
+          user={user}
+          walletState={walletState}
+          onOpenPlans={() => {
+            setIsWalletOpen(false);
+            setIsPlansOpen(true);
+          }}
+          lang="en"
+        />
+      )}
+
+      {/* Single-Back / Double-Back Exit Confirmation Toast */}
+      {backToastMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-[70] px-4 py-2.5 rounded-2xl bg-[#17324D] text-white text-xs font-bold shadow-xl border border-white/20 animate-modal-pop whitespace-nowrap"
+        >
+          {backToastMessage}
+        </div>
       )}
     </div>
   );

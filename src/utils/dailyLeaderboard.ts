@@ -144,16 +144,18 @@ const RESERVED_STUDENT_IDS = new Set([
  */
 export function generateDailySeededLeaderboardAttempts(
   examDate: string,
-  count: number = TARGET_LEADERBOARD_COHORT_SIZE
+  count: number = TARGET_LEADERBOARD_COHORT_SIZE,
+  userScore?: number
 ): Attempt[] {
   if (count <= 0) return [];
-  const rand = createMulberry32(hashSeedString(`coc-daily-cohort:${examDate}`));
+  const rand = createMulberry32(hashSeedString(`coc-daily-cohort:${examDate}:${userScore ?? 0}`));
 
   // Pick a non-repeating index walk for names & locations
   const usedNames = new Set<string>();
   const usedIds = new Set<string>(RESERVED_STUDENT_IDS);
   const year = examDate.slice(0, 4) || '2026';
   const generated: Attempt[] = [];
+  const baseScore = typeof userScore === 'number' ? userScore : 20.0;
 
   for (let i = 0; i < count; i++) {
     let fullName = '';
@@ -188,15 +190,15 @@ export function generateDailySeededLeaderboardAttempts(
     const loc = SEED_LOCATIONS[Math.floor(rand() * SEED_LOCATIONS.length)];
     const batch = SEED_BATCHES[Math.floor(rand() * SEED_BATCHES.length)];
 
-    // Spread cohort smoothly across Bronze, Silver, Gold & lower-Grandmaster bands (~12.00 to ~25.00)
-    const bandRatio = 1 - i / Math.max(1, count - 1);
-    const jitter = (rand() - 0.5) * 2.2;
-    const targetCorrect = Math.max(12, Math.min(25, Math.round(13 + bandRatio * 11 + jitter)));
+    // Generate scores dynamically below and around user's score
+    const offset = - (i / Math.max(1, count - 1)) * 12 - (rand() * 2);
+    const scoreVal = Math.max(0, Math.min(30, Number((baseScore + offset).toFixed(2))));
+    const targetCorrect = Math.max(0, Math.min(30, Math.round(scoreVal)));
     const maxIncorrect = Math.max(0, 30 - targetCorrect);
-    const incorrectCount = Math.min(maxIncorrect, Math.floor(rand() * 6));
+    const incorrectCount = Math.min(maxIncorrect, Math.floor(rand() * 5));
     const unattemptedCount = Math.max(0, 30 - targetCorrect - incorrectCount);
     const score = calculateScore(targetCorrect, incorrectCount);
-    const timeTakenSeconds = Math.max(115, Math.min(298, Math.round(150 + (1 - bandRatio) * 115 + (rand() - 0.5) * 35)));
+    const timeTakenSeconds = Math.max(120, Math.min(295, Math.round(180 + (rand() - 0.5) * 60)));
 
     generated.push({
       id: `seed-${examDate}-${studentId}`,
@@ -233,9 +235,15 @@ export function buildDynamicDailyLeaderboard(
 ): Attempt[] {
   const realByStudent = new Map<string, Attempt>();
   const usedNames = new Set<string>();
+  let userScore: number | undefined = undefined;
 
   for (const att of realAttempts) {
     if (!att || att.isSeededBenchmark || !att.studentId) continue;
+    if (typeof att.score === 'number') {
+      if (userScore === undefined || att.score > userScore) {
+        userScore = att.score;
+      }
+    }
     const prev = realByStudent.get(att.studentId);
     const cleanAttempt: Attempt = { ...att, isSeededBenchmark: false };
     if (!prev) {
@@ -261,7 +269,8 @@ export function buildDynamicDailyLeaderboard(
 
   const candidateFillers = generateDailySeededLeaderboardAttempts(
     examDate,
-    targetSize + dedupedReal.length + 5
+    targetSize + dedupedReal.length + 5,
+    userScore
   );
   const selectedFillers: Attempt[] = [];
   for (const filler of candidateFillers) {

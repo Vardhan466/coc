@@ -1,5 +1,5 @@
 import { Attempt, Question, SubjectTag } from '../types';
-import { getTodayIsoDateIST } from './istTime';
+import { getISTNowParts, getTodayIsoDateIST, parseHHMMToSeconds } from './istTime';
 
 export interface ErrorBookEntry {
   id: string; // unique entry id
@@ -27,8 +27,8 @@ function getErrorBookStorageKey(userId?: string): string {
     : STORAGE_KEY_PREFIX;
 }
 
-function isDemoAccount(userId?: string): boolean {
-  return userId === 'demo_user_001';
+function isDemoAccount(_userId?: string): boolean {
+  return false;
 }
 
 // Default starter mistakes strictly reserved for demo walkthrough account
@@ -237,4 +237,234 @@ export function removeErrorBookEntry(entryId: string, userId?: string): void {
   const entries = getErrorBookEntries(userId);
   const updated = entries.filter((e) => e.id !== entryId);
   saveErrorBookEntries(updated, userId);
+}
+
+export type DailyKeyAnswerStatus = 'error' | 'correct' | 'skipped';
+
+export interface DailyKeyReviewItem {
+  question: Question;
+  qNumber: number;
+  pickedIndex: number | null;
+  status: DailyKeyAnswerStatus;
+}
+
+export interface DailyKeyReviewClassification {
+  items: DailyKeyReviewItem[];
+  counts: {
+    all: number;
+    errors: number;
+    correct: number;
+    skipped: number;
+  };
+}
+
+export const ERROR_BOOK_LOCK_TIME_IST = '17:00';
+
+export interface ErrorBookWindowState {
+  isUnlocked: boolean;
+  activeExamDate: string; // YYYY-MM-DD (IST) of the daily practice/exam test shown
+  releaseTimeHHMM: string;
+  lockTimeHHMM: string;
+  secondsUntilUnlock: number;
+  secondsUntilLock: number;
+  locksToday: boolean;
+}
+
+/**
+ * Daily Error Book timing window in IST:
+ * - Unlocked from `releaseHHMM` (default 20:00 / 8:00 PM IST) on Day D
+ *   until `lockHHMM` (default 17:00 / 5:00 PM IST) on Day D+1.
+ * - At 8:00 PM IST on Day D, `activeExamDate` switches to Day D (today's test MCQs).
+ * - From 00:00 until 4:59:59 PM IST on Day D+1, `activeExamDate` remains Day D (yesterday's test MCQs).
+ * - Locked daily from 5:00 PM IST (`17:00`) until 8:00 PM IST (`20:00`).
+ */
+export function getErrorBookWindowState(
+  releaseHHMM = '20:00',
+  lockHHMM = ERROR_BOOK_LOCK_TIME_IST,
+  nowMs: number = Date.now(),
+  isUnlockedAlways = false
+): ErrorBookWindowState {
+  const parts = getISTNowParts(nowMs);
+  const cleanRelease = releaseHHMM && releaseHHMM.trim() ? releaseHHMM.trim() : '20:00';
+  const cleanLock = lockHHMM && lockHHMM.trim() ? lockHHMM.trim() : ERROR_BOOK_LOCK_TIME_IST;
+
+  const releaseSec = parseHHMMToSeconds(cleanRelease);
+  const lockSec = parseHHMMToSeconds(cleanLock);
+  const sec = parts.secondsSinceMidnight;
+
+  const yesterday = new Date(Date.UTC(parts.year, parts.month - 1, parts.day - 1));
+  const yesterdayIso = yesterday.toISOString().split('T')[0];
+
+  if (lockSec < releaseSec) {
+    if (sec >= releaseSec) {
+      return {
+        isUnlocked: true,
+        activeExamDate: parts.isoDate,
+        releaseTimeHHMM: cleanRelease,
+        lockTimeHHMM: cleanLock,
+        secondsUntilUnlock: 0,
+        secondsUntilLock: 86400 - sec + lockSec,
+        locksToday: false,
+      };
+    }
+
+    if (sec < lockSec) {
+      return {
+        isUnlocked: true,
+        activeExamDate: yesterdayIso,
+        releaseTimeHHMM: cleanRelease,
+        lockTimeHHMM: cleanLock,
+        secondsUntilUnlock: 0,
+        secondsUntilLock: lockSec - sec,
+        locksToday: true,
+      };
+    }
+
+    return {
+      isUnlocked: Boolean(isUnlockedAlways),
+      activeExamDate: parts.isoDate,
+      releaseTimeHHMM: cleanRelease,
+      lockTimeHHMM: cleanLock,
+      secondsUntilUnlock: releaseSec - sec,
+      secondsUntilLock: 0,
+      locksToday: false,
+    };
+  }
+
+  // Fallback for custom admin configurations where release <= lock on same day
+  const unlockedSameDay = sec >= releaseSec && sec < lockSec;
+  return {
+    isUnlocked: isUnlockedAlways ? true : unlockedSameDay,
+    activeExamDate: parts.isoDate,
+    releaseTimeHHMM: cleanRelease,
+    lockTimeHHMM: cleanLock,
+    secondsUntilUnlock: sec < releaseSec ? releaseSec - sec : 86400 - sec + releaseSec,
+    secondsUntilLock: unlockedSameDay ? lockSec - sec : 0,
+    locksToday: unlockedSameDay,
+  };
+}
+
+/**
+ * Error Book unlocks from release time (default 20:00 / 8:00 PM IST) until next day 5:00 PM IST (`17:00`).
+ */
+export function isErrorBookKeyReleased(
+  releaseHHMM = '20:00',
+  nowMs: number = Date.now(),
+  isUnlockedAlways = false,
+  lockHHMM = ERROR_BOOK_LOCK_TIME_IST
+): boolean {
+  return getErrorBookWindowState(releaseHHMM, lockHHMM, nowMs, isUnlockedAlways).isUnlocked;
+}
+
+/**
+ * Resolves the student's Daily Exam attempt strictly for `activeExamDate` (ignoring custom, mock, PQP, and other-day attempts).
+ */
+export function resolveDailyAttemptForExamDate(
+  activeExamDate: string,
+  candidates: Attempt[],
+  studentId?: string,
+  userId?: string,
+  fallbackAttemptExamDate?: string
+): Attempt | undefined {
+  if (!activeExamDate || !Array.isArray(candidates)) return undefined;
+
+  const matchesIdentity = (att: Attempt): boolean => {
+    if (!studentId && !userId) return true;
+    return Boolean(
+      (studentId && att.studentId === studentId) ||
+        (userId && att.studentId === userId)
+    );
+  };
+
+  for (const att of candidates) {
+    if (!att || att.isCustomTest || att.isSeededBenchmark) continue;
+    if (!matchesIdentity(att)) continue;
+
+    const testIdHasDate = typeof att.testId === 'string' && att.testId.includes(activeExamDate);
+    const completedIso = att.completedAt
+      ? getISTNowParts(Date.parse(att.completedAt) || 0).isoDate
+      : '';
+    const completedOnDate = Boolean(att.completedAt) && completedIso === activeExamDate;
+    const matchesFallbackDate =
+      Boolean(fallbackAttemptExamDate) &&
+      fallbackAttemptExamDate === activeExamDate &&
+      Array.isArray(att.answers) &&
+      att.answers.length > 0;
+
+    if (testIdHasDate || completedOnDate || matchesFallbackDate) {
+      return att;
+    }
+  }
+
+  return undefined;
+}
+
+/**
+ * Compares the day's key sheet questions against the student's attempt answers to separate
+ * errors made, correct choices, and skipped questions.
+ */
+export function classifyAttemptWithKeySheet(
+  questions: Question[],
+  userAttempt?: Attempt
+): DailyKeyReviewClassification {
+  const pickByQuestionId = new Map<string, number | null>();
+  const pickByQuestionIndex = new Map<number, number | null>();
+
+  if (userAttempt?.answers) {
+    for (const ans of userAttempt.answers) {
+      const picked = ans.selectedOptionIndex ?? ans.selectedOption ?? null;
+      const cleanPicked = typeof picked === 'number' && picked >= 0 ? picked : null;
+      if (ans.questionId) {
+        pickByQuestionId.set(ans.questionId, cleanPicked);
+      }
+      if (typeof ans.questionIndex === 'number') {
+        pickByQuestionIndex.set(ans.questionIndex, cleanPicked);
+      }
+    }
+  }
+
+  let errors = 0;
+  let correct = 0;
+  let skipped = 0;
+
+  const items: DailyKeyReviewItem[] = questions.map((q, idx) => {
+    const picked =
+      pickByQuestionId.has(q.id)
+        ? pickByQuestionId.get(q.id) ?? null
+        : pickByQuestionIndex.has(q.qIndex)
+        ? pickByQuestionIndex.get(q.qIndex) ?? null
+        : pickByQuestionIndex.has(idx)
+        ? pickByQuestionIndex.get(idx) ?? null
+        : null;
+
+    let status: DailyKeyAnswerStatus = 'skipped';
+    if (picked !== null) {
+      if (picked === q.correctIndex) {
+        status = 'correct';
+        correct += 1;
+      } else {
+        status = 'error';
+        errors += 1;
+      }
+    } else {
+      skipped += 1;
+    }
+
+    return {
+      question: q,
+      qNumber: idx + 1,
+      pickedIndex: picked,
+      status,
+    };
+  });
+
+  return {
+    items,
+    counts: {
+      all: items.length,
+      errors,
+      correct,
+      skipped,
+    },
+  };
 }

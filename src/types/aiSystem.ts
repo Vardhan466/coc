@@ -22,6 +22,7 @@ export type AIModelOption =
   | 'openai/gpt-oss-120b'
   | 'openai/gpt-oss-20b'
   | 'qwen/qwen3.8-27b'
+  | 'gemini-4-hydrogen'
   | 'gemini-3.8-flash'
   | 'gemini-flash-latest'
   | 'gemini-3.1-flash-lite';
@@ -170,7 +171,7 @@ export interface NotificationEventItem {
   istDate: string;
   title: string;
   body: string;
-  targetTab: 'tests' | 'results' | 'practice';
+  targetTab: 'tests' | 'results';
 }
 
 export interface SpeedPracticeSessionRecord {

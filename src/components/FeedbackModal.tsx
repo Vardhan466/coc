@@ -78,10 +78,10 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
 
   if (isComputingRanks) {
     return (
-      <div className="fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-4 backdrop-blur-xs">
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-7 text-center text-slate-900 dark:text-white shadow-xl space-y-5">
-          <div className="w-16 h-16 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center mx-auto text-slate-800 dark:text-slate-200">
-            <Trophy className="w-8 h-8 text-amber-500" />
+      <div className="fixed inset-0 bg-[#17324D]/45 z-50 flex items-center justify-center p-2.5 sm:p-4 backdrop-blur-sm">
+        <div className="coc-app-shell coc-clay-card rounded-[24px] sm:rounded-[28px] max-w-md w-full p-5 sm:p-7 text-center text-[#253448] dark:text-white space-y-5 animate-modal-pop">
+          <div className="w-16 h-16 rounded-2xl coc-grad-yellow coc-clay-card flex items-center justify-center mx-auto text-[#17324D] dark:text-amber-200">
+            <Trophy className="w-8 h-8 text-amber-600 dark:text-amber-300" />
           </div>
 
           <div>
@@ -128,22 +128,22 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
   }
 
   return (
-    <div className="fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-4 backdrop-blur-xs overflow-y-auto">
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-lg w-full p-6 sm:p-7 text-slate-900 dark:text-white shadow-xl relative my-auto">
+    <div className="fixed inset-0 bg-[#17324D]/45 z-50 flex items-center justify-center p-2.5 sm:p-4 backdrop-blur-sm overflow-y-auto">
+      <div className="coc-app-shell coc-clay-card rounded-[24px] sm:rounded-[28px] max-w-lg w-full p-4 sm:p-7 text-[#253448] dark:text-white relative my-auto animate-modal-pop">
         <div className="text-center mb-5">
-          <div className="w-12 h-12 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 rounded-xl mx-auto flex items-center justify-center mb-2.5 border border-emerald-200 dark:border-emerald-800/80">
+          <div className="w-12 h-12 coc-grad-mint coc-clay-card text-emerald-700 dark:text-emerald-300 rounded-2xl mx-auto flex items-center justify-center mb-2.5">
             <CheckCircle2 className="w-6 h-6" />
           </div>
-          <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
+          <h2 className="text-xl font-extrabold tracking-tight text-[#17324D] dark:text-white">
             {t.feedbackTitle}
           </h2>
-          <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 max-w-sm mx-auto">
+          <p className="text-xs text-[#758398] dark:text-slate-300 mt-1 max-w-sm mx-auto">
             {t.feedbackSubtitle}
           </p>
         </div>
 
         {/* 5-Star Rating */}
-        <div className="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl p-4 text-center mb-4">
+        <div className="coc-clay-tile rounded-2xl p-4 text-center mb-4">
           <div className="text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
             {t.rateDifficulty}
           </div>
@@ -179,10 +179,10 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                   key={chip}
                   type="button"
                   onClick={() => toggleChip(chip)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                     isSelected
-                      ? 'bg-slate-900 dark:bg-emerald-600 text-white font-semibold shadow-xs'
-                      : 'bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
+                      ? 'bg-[#17324D] dark:bg-[#3978B9] text-white shadow-xs'
+                      : 'coc-clay-tile text-[#253448] dark:text-slate-200 hover:scale-[1.02]'
                   }`}
                 >
                   {chip}
@@ -206,14 +206,14 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
             value={note}
             onChange={(e) => setNote(e.target.value)}
             placeholder="Any specific questions that felt tricky or ambiguous?"
-            className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-emerald-500"
+            className="w-full coc-clay-tile rounded-xl p-3 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#3978B9]"
           />
         </div>
 
         <button
           type="button"
           onClick={handleSubmit}
-          className="w-full bg-slate-900 dark:bg-emerald-600 hover:bg-slate-800 dark:hover:bg-emerald-500 text-white font-bold py-3 rounded-xl text-xs transition-colors shadow-xs flex items-center justify-center gap-2 cursor-pointer"
+          className="w-full bg-[#17324D] dark:bg-[#3978B9] hover:bg-[#23486d] dark:hover:bg-sky-500 text-white font-bold py-3 rounded-xl text-xs transition-all shadow-sm flex items-center justify-center gap-2 cursor-pointer"
         >
           <span>{t.submitFeedbackBtn}</span>
           <ArrowRight className="w-4 h-4" />

@@ -6,25 +6,65 @@ export interface GenerateSmartTriggersInput {
   userAttempt?: Attempt;
   user: UserProfile;
   todayIsoDate: string;
+  hasActivePlan?: boolean;
+  remainingTests?: number;
+  totalPlanTests?: number;
+  activePlanName?: string;
 }
 
 /**
  * Pure event-driven notification generator implementing behavioral Smart Triggers:
+ * 0. No Active Plan / Buy Plan Trigger (until user purchases a plan)
+ * 0b. Low Remaining Tests Trigger (when <= 2 tests remain on active plan)
  * 1. Rank Shift Alert (e.g., dropped from #3 -> #4 or close gap to podium)
- * 2. Streak-at-Risk Alert before daily 7 PM cutoff
- * 3. Streak Freeze Saved Notification
- * 4. Negative Mark Recovery Trigger
- * 5. Referral Reward / Challenger Badge Unlocked Trigger
+ * 2. Negative Mark Recovery Trigger
+ * 3. Referral Reward / Challenger Badge Unlocked Trigger
  */
 export function generateSmartTriggers({
   progress,
   leaderboardAttempts,
   userAttempt,
   user,
-  todayIsoDate,
+  hasActivePlan,
+  remainingTests,
+  totalPlanTests,
+  activePlanName,
 }: GenerateSmartTriggersInput): SmartTriggerNotification[] {
   const triggers: SmartTriggerNotification[] = [];
   const nowIso = new Date().toISOString();
+
+  // 0. Buy Plan trigger for users without an active Grand Test subscription
+  if (hasActivePlan === false) {
+    triggers.push({
+      id: 'trig_buy_plan_required',
+      type: 'buy_plan',
+      title: 'No Active Plan — Buy a Grand Test Plan',
+      message:
+        'Unlock Monday–Friday Grand Tests & Gold Coin referral rewards. Plans start at ₹15 (coupons accepted on ₹100 & ₹150).',
+      actionLabel: 'Buy Plan',
+      targetTab: 'plans',
+      createdAt: nowIso,
+      read: false,
+    });
+  } else if (
+    hasActivePlan === true &&
+    typeof remainingTests === 'number' &&
+    remainingTests > 0 &&
+    remainingTests <= 2
+  ) {
+    const label = activePlanName || 'your active plan';
+    const totalLabel = typeof totalPlanTests === 'number' && totalPlanTests > 0 ? ` of ${totalPlanTests}` : '';
+    triggers.push({
+      id: `trig_low_tests_${remainingTests}`,
+      type: 'low_tests',
+      title: `Only ${remainingTests} test${remainingTests === 1 ? '' : 's'} left on ${label}`,
+      message: `You have ${remainingTests}${totalLabel} remaining test credit${remainingTests === 1 ? '' : 's'}. Renew early so your Monday–Friday streak never pauses.`,
+      actionLabel: 'Renew Plan',
+      targetTab: 'plans',
+      createdAt: nowIso,
+      read: false,
+    });
+  }
 
   // 1. Rank drop / close podium trigger
   const myAttempt = userAttempt || leaderboardAttempts.find((a) => a.studentId === user.studentId);
@@ -38,9 +78,9 @@ export function generateSmartTriggers({
         id: 'trig_rank_drop_3_to_4',
         type: 'rank_drop',
         title: 'You just dropped to 4th place!',
-        message: `You are ${pointGap} marks behind #3 (${rival?.studentName || 'Cohort Rival'}). Complete a 3-min Micro-Challenge to reclaim your podium spot.`,
+        message: `You are ${pointGap} marks behind #3 (${rival?.studentName || 'Cohort Rival'}). Enter Today's Grand Test to reclaim your podium spot.`,
         actionLabel: 'Reclaim #3 Spot',
-        targetTab: 'practice',
+        targetTab: 'tests',
         createdAt: nowIso,
         read: false,
       });
@@ -50,8 +90,8 @@ export function generateSmartTriggers({
         type: 'rank_drop',
         title: `Rank #${currentRank} in your Skill Tier — #${spotAbove} is within reach`,
         message: `Close the ${pointGap}-mark gap to overtake #${spotAbove} on today's leaderboard.`,
-        actionLabel: 'Open Speed Practice',
-        targetTab: 'practice',
+        actionLabel: 'Open Exam Lobby',
+        targetTab: 'tests',
         createdAt: nowIso,
         read: false,
       });
@@ -61,7 +101,7 @@ export function generateSmartTriggers({
       id: 'trig_entry_waiting',
       type: 'rank_drop',
       title: 'Daily All-India Leaderboard is open for contenders',
-      message: 'Take a 3-min Micro-Challenge or enter tonight’s 7:00 PM Live Mega-Quiz to claim your rank bracket.',
+      message: 'Enter tonight’s 7:00 PM Live Grand Test to claim your rank bracket.',
       actionLabel: 'Go to Daily Test',
       targetTab: 'tests',
       createdAt: nowIso,
@@ -69,52 +109,27 @@ export function generateSmartTriggers({
     });
   }
 
-  // 2. Streak Freeze consumed alert
-  if (progress.lastFreezeConsumedDate === todayIsoDate) {
-    triggers.push({
-      id: `trig_freeze_used_${todayIsoDate}`,
-      type: 'streak_freeze',
-      title: 'Streak Freeze saved your streak!',
-      message: `Your ${progress.currentStreak}-day streak stayed intact after missing yesterday. ${progress.streakFreezesAvailable ?? 0} freeze(s) remaining.`,
-      actionLabel: 'View Streak Shield',
-      targetTab: 'progress',
-      createdAt: nowIso,
-      read: false,
-    });
-  } else if (progress.currentStreak > 0 && progress.lastActivityDate !== todayIsoDate) {
-    triggers.push({
-      id: `trig_streak_risk_${todayIsoDate}`,
-      type: 'streak_risk',
-      title: `Protect your ${progress.currentStreak}-day streak today`,
-      message: `Complete one Micro-Challenge or the 7:00 PM quiz today (${progress.streakFreezesAvailable ?? 1} Streak Freeze available as backup).`,
-      actionLabel: 'Start 3-Min Drill',
-      targetTab: 'practice',
-      createdAt: nowIso,
-      read: false,
-    });
-  }
-
-  // 3. Negative marking leak trigger
+  // 2. Negative marking leak trigger
   if (progress.marksLostToNegatives >= 1.0) {
     triggers.push({
       id: 'trig_mistake_leak',
       type: 'mistake_leak',
       title: `${progress.marksLostToNegatives.toFixed(2)} marks lost to negative guesses`,
-      message: 'Review your unmastered Error Book items to convert -0.25 penalties into +1.0 gains.',
-      actionLabel: 'Open Error Book',
-      targetTab: 'practice',
+      message: 'Review your negative-mark diagnostics to convert -0.25 penalties into +1.0 gains.',
+      actionLabel: 'View Negative Diagnostics',
+      targetTab: 'progress',
       createdAt: nowIso,
       read: false,
     });
   }
 
-  // 4. Referral reward unlock
+  // 3. Referral reward unlock
   if ((progress.referralsCount ?? 0) > 0 || user.referredBy) {
     triggers.push({
       id: 'trig_referral_challenger',
       type: 'referral_unlock',
       title: 'Challenger Badge & Pro Analytics Active',
-      message: `Referral reward unlocked (+1 Streak Freeze & Pro 30-day rolling diagnostics). Keep challenging peers!`,
+      message: `Referral reward unlocked (Pro 30-day rolling diagnostics). Keep challenging peers!`,
       actionLabel: 'View Profile & Link',
       targetTab: 'profile',
       createdAt: nowIso,

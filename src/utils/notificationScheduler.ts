@@ -45,7 +45,7 @@ export function evaluateDueNotifications(
     id: NotificationTriggerId,
     title: string,
     body: string,
-    targetTab: 'tests' | 'results' | 'practice'
+    targetTab: 'tests' | 'results'
   ) => {
     if (!alreadySent.has(id)) {
       due.push({ id, istDate, title, body, targetTab });
@@ -62,8 +62,8 @@ export function evaluateDueNotifications(
     pushIfNew(
       'daily_topic',
       'Daily Study Focus Ready',
-      `Today's focus: ${todayTopic.topic} (${todayTopic.subject}). Launch a Speed Practice warmup now.`,
-      'practice'
+      `Today's focus: ${todayTopic.topic} (${todayTopic.subject}). Prepare in Today's Exam Lobby.`,
+      'tests'
     );
   }
 

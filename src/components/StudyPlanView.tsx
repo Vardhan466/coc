@@ -123,23 +123,23 @@ export const StudyPlanView: React.FC<StudyPlanViewProps> = ({
   const phaseLabel = useMemo(() => getPhaseLabelForWeek(selectedWeek), [selectedWeek]);
 
   return (
-    <div className="space-y-5 animate-smooth-in">
+    <div className="space-y-3 sm:space-y-5 animate-smooth-in">
       {/* Featured Current IST Study Day */}
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-4">
+      <section className="coc-grad-hero coc-clay-card border border-white/75 dark:border-slate-700/60 rounded-[20px] sm:rounded-[26px] p-3.5 sm:p-6 space-y-3 sm:space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 sm:gap-4 border-b border-white/60 dark:border-slate-700/60 pb-3 sm:pb-4">
           <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[#253448]/80 dark:text-slate-300">
+              <span className="px-2.5 py-0.5 rounded-full coc-clay-tile font-extrabold text-emerald-700 dark:text-emerald-300">
                 Today&apos;s Scheduled Focus
               </span>
               <span aria-hidden="true">·</span>
-              <span>{todayTopic.subject}</span>
+              <span className="font-semibold">{todayTopic.subject}</span>
             </div>
 
-            <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white tracking-tight">
+            <h2 className="text-lg sm:text-xl font-extrabold text-[#17324D] dark:text-white tracking-tight">
               {todayTopic.topic}
             </h2>
-            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed max-w-2xl">
+            <p className="text-xs sm:text-sm text-[#253448]/85 dark:text-slate-300 leading-relaxed max-w-2xl">
               {todayTopic.topicDescription}
             </p>
           </div>
@@ -149,19 +149,19 @@ export const StudyPlanView: React.FC<StudyPlanViewProps> = ({
             onClick={() =>
               onPracticeTopic(todayTopic.subject, todayTopic.weekNumber, todayTopic.dayNumber)
             }
-            className="bg-slate-900 dark:bg-emerald-600 hover:bg-slate-800 dark:hover:bg-emerald-500 text-white font-semibold px-4 py-2.5 min-h-[40px] rounded-xl text-xs transition-colors flex items-center justify-center gap-2 shadow-xs cursor-pointer whitespace-nowrap shrink-0 self-start"
+            className="w-full sm:w-auto max-w-full coc-clay-lift bg-[#17324D] dark:bg-[#3978B9] hover:bg-[#23486d] dark:hover:bg-sky-500 text-white font-bold px-4 py-2.5 min-h-[40px] rounded-xl text-xs transition-colors flex items-center justify-center gap-2 shadow-xs cursor-pointer whitespace-normal sm:whitespace-nowrap text-center self-start"
           >
-            <Play className="w-3.5 h-3.5 fill-current" />
+            <Play className="w-3.5 h-3.5 fill-current shrink-0" />
             <span>Practice Today&apos;s Topic</span>
           </button>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
           <div className="md:col-span-2 space-y-1.5">
-            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-[#758398] dark:text-slate-300">
               Learning Objectives
             </div>
-            <ul className="space-y-1 text-slate-700 dark:text-slate-300">
+            <ul className="space-y-1 text-[#253448] dark:text-slate-200">
               {todayTopic.learningObjectives.map((obj, idx) => (
                 <li key={idx} className="flex items-start gap-2">
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
@@ -171,7 +171,7 @@ export const StudyPlanView: React.FC<StudyPlanViewProps> = ({
             </ul>
           </div>
 
-          <div className="space-y-2.5 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5">
+          <div className="space-y-2.5 coc-clay-tile rounded-2xl p-3.5">
             <div className="flex items-center justify-between text-[11px] font-semibold text-slate-700 dark:text-slate-300">
               <span>Difficulty Mix</span>
               <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
@@ -200,12 +200,12 @@ export const StudyPlanView: React.FC<StudyPlanViewProps> = ({
       </section>
 
       {/* Navigation, Phase & Search Toolbar */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-xs space-y-3.5">
-        <div className="flex flex-col gap-3">
+      <div className="bg-white/95 dark:bg-slate-900/95 border border-white/80 dark:border-slate-800 rounded-[20px] sm:rounded-[24px] coc-clay-card p-3 sm:p-4 space-y-2.5 sm:space-y-3.5">
+        <div className="flex flex-col gap-2.5 sm:gap-3">
           <div
             role="group"
             aria-label="Syllabus Phase Filter"
-            className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 w-full sm:w-fit"
+            className="flex flex-wrap items-center gap-1 p-1 rounded-2xl coc-clay-tile w-full sm:w-fit"
           >
             {PHASE_FILTERS.map((phase) => {
               const active = phaseFilter === phase.id;
@@ -215,10 +215,10 @@ export const StudyPlanView: React.FC<StudyPlanViewProps> = ({
                   type="button"
                   aria-pressed={active}
                   onClick={() => handlePhaseChange(phase.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer max-w-full whitespace-normal text-left sm:whitespace-nowrap ${
                     active
-                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      ? 'bg-[#17324D] dark:bg-[#3978B9] text-white shadow-xs'
+                      : 'text-[#758398] dark:text-slate-400 hover:text-[#17324D] dark:hover:text-white'
                   }`}
                 >
                   {phase.label}
@@ -228,13 +228,13 @@ export const StudyPlanView: React.FC<StudyPlanViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="flex items-center gap-1 shrink-0">
+            <div className="flex items-center gap-1 max-w-full">
               <button
                 type="button"
                 aria-label="Previous week"
                 disabled={selectedWeek <= activePhase.minWeek}
                 onClick={() => setSelectedWeek((w) => Math.max(activePhase.minWeek, w - 1))}
-                className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 disabled:opacity-40 cursor-pointer"
+                className="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 p-2 flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 disabled:opacity-40 cursor-pointer shrink-0"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -246,7 +246,7 @@ export const StudyPlanView: React.FC<StudyPlanViewProps> = ({
                 id="study-week-select"
                 value={selectedWeek}
                 onChange={(e) => setSelectedWeek(Number(e.target.value))}
-                className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-emerald-500 tabular-nums"
+                className="min-w-0 max-w-full min-h-[40px] sm:min-h-0 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 sm:px-3 py-2 sm:py-1.5 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-emerald-500 tabular-nums"
               >
                 {weekOptions.map((w) => (
                   <option key={w} value={w}>
@@ -260,13 +260,13 @@ export const StudyPlanView: React.FC<StudyPlanViewProps> = ({
                 aria-label="Next week"
                 disabled={selectedWeek >= activePhase.maxWeek}
                 onClick={() => setSelectedWeek((w) => Math.min(activePhase.maxWeek, w + 1))}
-                className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 disabled:opacity-40 cursor-pointer"
+                className="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 p-2 flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 disabled:opacity-40 cursor-pointer shrink-0"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="relative flex-1 min-w-[200px]">
+            <div className="relative w-full sm:flex-1 sm:min-w-[200px] min-w-0">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
@@ -274,7 +274,7 @@ export const StudyPlanView: React.FC<StudyPlanViewProps> = ({
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search syllabus topics or exam category..."
                 aria-label="Search 100-week syllabus topics"
-                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-emerald-500"
+                className="w-full min-h-[40px] sm:min-h-0 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg pl-8 pr-3 py-2 sm:py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-slate-900 dark:focus:ring-emerald-500"
               />
             </div>
           </div>
@@ -298,80 +298,79 @@ export const StudyPlanView: React.FC<StudyPlanViewProps> = ({
 
       {/* 5-Day Grid / Search Matches */}
       {displayedDays.length === 0 ? (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center space-y-2">
-          <Target className="w-6 h-6 text-slate-400 mx-auto" />
-          <div className="text-sm font-bold text-slate-900 dark:text-white">
+        <div className="bg-white/95 dark:bg-slate-900/95 border border-white/80 dark:border-slate-800 rounded-[26px] coc-clay-card p-8 text-center space-y-2">
+          <Target className="w-6 h-6 text-[#3978B9] mx-auto" />
+          <div className="text-sm font-extrabold text-[#17324D] dark:text-white">
             No matching study topics found
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-[#758398] dark:text-slate-400">
             Clear your search filter or switch phases to browse all 500 topics in the 100-week pool.
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {displayedDays.map((day) => {
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 sm:gap-4">
+          {displayedDays.map((day, idx) => {
             const isToday = day.dayKey === todayTopic.dayKey;
             const dayTypeText = `Topic ${day.globalDayIndex} of 500`;
+            const pastelTone = isToday
+              ? 'coc-grad-mint ring-2 ring-emerald-400/50'
+              : ['coc-grad-blue', 'coc-grad-purple', 'coc-grad-yellow', 'coc-grad-pink'][idx % 4];
 
             return (
               <div
                 key={day.dayKey}
-                className={`bg-white dark:bg-slate-900 border rounded-xl p-5 shadow-xs flex flex-col justify-between gap-4 transition-colors ${
-                  isToday
-                    ? 'border-emerald-500 dark:border-emerald-500 ring-1 ring-emerald-500/20'
-                    : 'border-slate-200 dark:border-slate-800'
-                }`}
+                className={`${pastelTone} coc-clay-card coc-clay-lift border border-white/75 dark:border-slate-800 rounded-[20px] sm:rounded-[24px] p-3 sm:p-5 flex flex-col justify-between gap-2.5 sm:gap-4`}
               >
                 <div className="space-y-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#253448]/75 dark:text-slate-300">
                     <div className="flex items-center gap-1.5 tabular-nums">
-                      <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                      <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">
+                      <Calendar className="w-3.5 h-3.5 text-[#3978B9] dark:text-sky-400" />
+                      <span className="font-mono font-bold text-[#17324D] dark:text-slate-100">
                         W{day.weekNumber} · D{day.dayNumber}
                       </span>
                       <span aria-hidden="true">·</span>
                       <span>{dayTypeText}</span>
                     </div>
                     {isToday ? (
-                      <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
+                      <span className="px-2 py-0.5 rounded-full coc-clay-tile text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
                         Active Today (IST)
                       </span>
                     ) : (
-                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                      <span className="text-[11px] font-semibold text-[#253448]/75 dark:text-slate-300">
                         {day.subject}
                       </span>
                     )}
                   </div>
 
-                  <h3 className="text-base font-bold text-slate-900 dark:text-white leading-snug">
+                  <h3 className="text-base font-extrabold text-[#17324D] dark:text-white leading-snug">
                     {day.topic}
                   </h3>
 
-                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  <p className="text-xs text-[#253448]/85 dark:text-slate-300 leading-relaxed">
                     {day.topicDescription}
                   </p>
 
-                  <ul className="space-y-1 text-xs text-slate-600 dark:text-slate-300 pt-1">
-                    {day.learningObjectives.slice(0, 2).map((obj, idx) => (
-                      <li key={idx} className="flex items-start gap-1.5">
-                        <span className="text-emerald-600 dark:text-emerald-400 font-bold">·</span>
+                  <ul className="space-y-1 text-xs text-[#253448]/85 dark:text-slate-300 pt-1">
+                    {day.learningObjectives.slice(0, 2).map((obj, i) => (
+                      <li key={i} className="flex items-start gap-1.5">
+                        <span className="text-emerald-700 dark:text-emerald-400 font-bold">·</span>
                         <span>{obj}</span>
                       </li>
                     ))}
                   </ul>
                 </div>
 
-                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                <div className="pt-3 border-t border-white/60 dark:border-slate-700/60 flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="text-[11px] text-[#253448]/75 dark:text-slate-300 min-w-0 truncate max-w-full">
                     {day.subject} · {day.recommendedExamCategories.slice(0, 3).join(', ')}
                   </div>
 
                   <button
                     type="button"
                     onClick={() => onPracticeTopic(day.subject, day.weekNumber, day.dayNumber)}
-                    className="px-3.5 py-2 rounded-lg bg-slate-900 dark:bg-emerald-600 hover:bg-slate-800 dark:hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    className="w-full sm:w-auto justify-center coc-clay-lift px-3.5 py-2 rounded-xl bg-[#17324D] dark:bg-[#3978B9] hover:bg-[#23486d] dark:hover:bg-sky-500 text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                   >
-                    <Play className="w-3 h-3 fill-current" />
+                    <Play className="w-3 h-3 fill-current shrink-0" />
                     <span>Practice Topic</span>
                   </button>
                 </div>

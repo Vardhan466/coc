@@ -216,10 +216,10 @@ test('recordTestAttemptInProgress dynamically builds subjectPerformance and weak
   assert.equal(next.weakestTopics[0].accuracy, 50);
 });
 
-test('getErrorBookEntries gives empty array to new accounts and seeds demo account only', () => {
+test('getErrorBookEntries gives empty array to new and legacy accounts', () => {
   assert.equal(getErrorBookEntries('brand_new_user_1').length, 0);
   assert.equal(getErrorBookEntries('user_ravi_01').length, 0);
-  assert.equal(getErrorBookEntries('demo_user_001').length > 0, true);
+  assert.equal(getErrorBookEntries('legacy_guest_001').length, 0);
 });
 
 test('isCustomTestWindowActiveIST enforces scheduled start/end dates strictly in IST', () => {
